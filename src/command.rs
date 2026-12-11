@@ -23,6 +23,9 @@ pub(crate) enum CommandIntent {
         layer: String,
         tag: Option<String>,
     },
+    AddLayer {
+        name: String,
+    },
     DataDir,
     ConfigDir,
     Timer {

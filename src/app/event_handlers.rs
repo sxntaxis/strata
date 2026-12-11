@@ -495,6 +495,7 @@ impl App {
             CommandIntent::Status => self.command_status(),
             CommandIntent::Start { layer, tag } => self.command_start(layer, tag),
             CommandIntent::Stop { layer, tag } => self.command_stop(layer, tag),
+            CommandIntent::AddLayer { name } => self.command_add_layer(name),
             CommandIntent::Balance {
                 selector,
                 layer,
@@ -963,6 +964,55 @@ impl App {
             Some(tag) => format!("Started layer '{display_name}' with tag '{tag}'"),
             None => format!("Started layer '{display_name}'"),
         })
+    }
+
+    fn command_add_layer(&mut self, name: String) -> Result<String, String> {
+        let requested = name.trim();
+        if requested.is_empty() {
+            return Err("Layer name cannot be empty".to_string());
+        }
+        if crate::domain::is_drift_name(requested) {
+            return Err("That name is reserved for Idle".to_string());
+        }
+        if let Some(existing) = self.resolve_layer_case_insensitive(requested) {
+            return Err(format!("Layer '{}' already exists", existing.name));
+        }
+        let restored = self
+            .archived_categories
+            .iter()
+            .position(|category| {
+                !crate::domain::is_deleted_layer_tombstone(category)
+                    && category.name.eq_ignore_ascii_case(requested)
+            })
+            .and_then(|index| {
+                let category = self.archived_categories[index].clone();
+                self.time_tracker
+                    .restore_category(category.clone())
+                    .then_some((index, category.name))
+            });
+        let (message, changed) = if let Some((index, restored_name)) = restored {
+            self.archived_categories.remove(index);
+            (format!("Restored archived layer '{restored_name}'"), true)
+        } else {
+            let active_layers = self
+                .time_tracker
+                .categories_ordered()
+                .iter()
+                .filter(|category| category.id.0 != 0)
+                .count();
+            let color = self.appearance.sand_color_at(active_layers);
+            let added = self.time_tracker.add_category_with_color(
+                requested.to_string(),
+                String::new(),
+                color,
+            );
+            (format!("Created layer '{requested}'"), added.is_some())
+        };
+        if !changed {
+            return Err(format!("Cannot create layer '{requested}'"));
+        }
+        self.persist_categories();
+        Ok(message)
     }
 
     fn command_stop(
