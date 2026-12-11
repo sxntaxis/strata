@@ -14,10 +14,8 @@ fn install_centered_compact_wall(
     let visible_width = bounds.x_end - bounds.x_start;
     let x_start = bounds.x_start + (visible_width - width_dots) / 2;
     let y_start = bounds.y_end - height_dots;
-    for y in y_start..bounds.y_end {
-        for x in x_start..x_start + width_dots {
-            engine.surface.grid[y][x] = Some(CategoryId(1));
-        }
+    for row in &mut engine.surface.grid[y_start..bounds.y_end] {
+        row[x_start..x_start + width_dots].fill(Some(CategoryId(1)));
     }
     engine.total_generated = engine.surface.physical_grain_count();
     engine.sync_surface_metadata();
@@ -209,8 +207,8 @@ fn local_repose_three_requires_one_more_unit_of_relief_than_repose_two() {
     let category = CategoryId(1);
 
     for engine in [&mut mid, &mut high] {
-        for y in floor - 3..=floor {
-            engine.surface.grid[y][x] = Some(category);
+        for row in engine.surface.grid[floor - 3..=floor].iter_mut() {
+            row[x] = Some(category);
         }
         // Both diagonals have two empty cells below the source top, but the
         // third cell is occupied. Repose=2 may release to either side; repose=3
@@ -749,14 +747,14 @@ fn momentum_contact_keeps_the_bonus_when_the_blocker_is_supported_pile() {
     let category = CategoryId(1);
 
     engine.surface.grid[y][x] = Some(category);
-    for row in y + 1..=floor {
-        engine.surface.grid[row][x] = Some(category);
+    for row in engine.surface.grid[y + 1..=floor].iter_mut() {
+        row[x] = Some(category);
     }
     // Both possible bonus receiving columns have drop depth exactly two and
     // are themselves ordinary bottom-connected pile columns.
     for target_x in [x - 2, x + 2] {
-        for row in y + 4..=floor {
-            engine.surface.grid[row][target_x] = Some(category);
+        for row in engine.surface.grid[y + 4..=floor].iter_mut() {
+            row[target_x] = Some(category);
         }
     }
     let expected_mass = engine.surface.physical_grain_count();
@@ -826,8 +824,8 @@ fn momentum_repose_contact_can_still_bonus_toward_airborne_receiving_support() {
     // contact gate passes. Both possible bonus destinations then see a first
     // support one row below, but that support itself has air below it.
     engine.surface.grid[y][x] = Some(category);
-    for row in y + 1..=floor {
-        engine.surface.grid[row][x] = Some(category);
+    for row in engine.surface.grid[y + 1..=floor].iter_mut() {
+        row[x] = Some(category);
     }
     for target_x in [x - 2, x + 2] {
         engine.surface.grid[y + 3][target_x] = Some(category);
@@ -904,8 +902,8 @@ fn momentum_grounded_contact_preserves_repose_momentum_on_grounded_pile() {
     // receiving columns expose repose-relative drop depth one, so the profile
     // should retain the accepted ordinary diagonal + one bonus continuation.
     engine.surface.grid[y][x] = Some(category);
-    for row in y + 1..=floor {
-        engine.surface.grid[row][x] = Some(category);
+    for row in engine.surface.grid[y + 1..=floor].iter_mut() {
+        row[x] = Some(category);
     }
     for target_x in [x - 2, x + 2] {
         engine.surface.grid[y + 3][target_x] = Some(category);
@@ -941,8 +939,8 @@ fn momentum_surface_suppresses_bonus_when_receiving_support_is_airborne() {
     let category = CategoryId(1);
 
     engine.surface.grid[y][x] = Some(category);
-    for row in y + 1..=floor {
-        engine.surface.grid[row][x] = Some(category);
+    for row in engine.surface.grid[y + 1..=floor].iter_mut() {
+        row[x] = Some(category);
     }
     for target_x in [x - 2, x + 2] {
         engine.surface.grid[y + 3][target_x] = Some(category);
@@ -984,12 +982,12 @@ fn momentum_surface_keeps_bonus_when_receiving_support_is_grounded() {
     let category = CategoryId(1);
 
     engine.surface.grid[y][x] = Some(category);
-    for row in y + 1..=floor {
-        engine.surface.grid[row][x] = Some(category);
+    for row in engine.surface.grid[y + 1..=floor].iter_mut() {
+        row[x] = Some(category);
     }
     for target_x in [x - 2, x + 2] {
-        for row in y + 3..=floor {
-            engine.surface.grid[row][target_x] = Some(category);
+        for row in engine.surface.grid[y + 3..=floor].iter_mut() {
+            row[target_x] = Some(category);
         }
         assert!(engine.first_support_below_is_grounded(bounds, target_x, y + 2));
     }

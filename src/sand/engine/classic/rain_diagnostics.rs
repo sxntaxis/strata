@@ -324,8 +324,15 @@ impl ClassicSandboxEngine {
             let height = bounds.y_end.saturating_sub(grounded_top);
             heights.push(height as f64);
 
-            for y in bounds.y_start..bounds.y_end {
-                if self.surface.grid[y][x].is_none() {
+            for (y, row) in self
+                .surface
+                .grid
+                .iter()
+                .enumerate()
+                .take(bounds.y_end)
+                .skip(bounds.y_start)
+            {
+                if row[x].is_none() {
                     continue;
                 }
                 if y >= grounded_top {
@@ -382,8 +389,15 @@ impl ClassicSandboxEngine {
             {
                 grounded_top -= 1;
             }
-            for y in grounded_top..bounds.y_end {
-                let Some(category_id) = self.surface.grid[y][x] else {
+            for (y, row) in self
+                .surface
+                .grid
+                .iter()
+                .enumerate()
+                .take(bounds.y_end)
+                .skip(grounded_top)
+            {
+                let Some(category_id) = row[x] else {
                     continue;
                 };
                 let profile = thickness
@@ -3130,8 +3144,8 @@ mod tests {
         let bottom = bounds.y_end - 1;
         buried.surface.grid[bottom][x - 1] = Some(CategoryId::new(1));
         buried.surface.grid[bottom][x + 1] = Some(CategoryId::new(1));
-        for y in bounds.y_end - 3..bounds.y_end {
-            buried.surface.grid[y][x] = Some(CategoryId::new(1));
+        for row in buried.surface.grid[bounds.y_end - 3..bounds.y_end].iter_mut() {
+            row[x] = Some(CategoryId::new(1));
         }
         buried.local_repose[x - 1] = CLASSIC_REPOSE_ANCHOR;
         buried.local_repose[x] = CLASSIC_REPOSE_LOW;
@@ -3188,8 +3202,8 @@ mod tests {
         let apex_bottom = apex_bounds.y_end - 1;
         apex_latent.surface.grid[apex_bottom][apex_x - 1] = Some(CategoryId::new(1));
         apex_latent.surface.grid[apex_bottom][apex_x + 1] = Some(CategoryId::new(1));
-        for y in apex_bounds.y_end - 3..apex_bounds.y_end {
-            apex_latent.surface.grid[y][apex_x] = Some(CategoryId::new(1));
+        for row in apex_latent.surface.grid[apex_bounds.y_end - 3..apex_bounds.y_end].iter_mut() {
+            row[apex_x] = Some(CategoryId::new(1));
         }
         apex_latent.local_repose[apex_x - 1] = CLASSIC_REPOSE_ANCHOR;
         apex_latent.local_repose[apex_x] = CLASSIC_REPOSE_LOW;
@@ -3208,8 +3222,10 @@ mod tests {
             CLASSIC_REPOSE_HIGH
         );
         let center_height = apex_latent.supported_column_height(apex_x);
-        for y in apex_bounds.y_end - center_height..apex_bounds.y_end {
-            apex_latent.surface.grid[y][apex_x - 1] = Some(CategoryId::new(1));
+        for row in apex_latent.surface.grid[apex_bounds.y_end - center_height..apex_bounds.y_end]
+            .iter_mut()
+        {
+            row[apex_x - 1] = Some(CategoryId::new(1));
         }
         assert_eq!(
             apex_latent.effective_local_repose(apex_x),
