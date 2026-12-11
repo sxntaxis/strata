@@ -2032,12 +2032,20 @@ fn write_bytes_sync(path: &Path, bytes: &[u8]) -> Result<(), MaintenanceError> {
 }
 
 fn sync_file(path: &Path) -> Result<(), MaintenanceError> {
-    File::open(path)
+    // Windows requires write access to flush a file; Unix does not mind it.
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(cfg!(windows))
+        .open(path)
         .and_then(|file| file.sync_all())
         .map_err(|error| io_error("syncing", path, error))
 }
 
 fn sync_directory(path: &Path) -> Result<(), MaintenanceError> {
+    // Windows cannot open or flush directories; renames are durable there without it.
+    if cfg!(windows) {
+        return Ok(());
+    }
     File::open(path)
         .and_then(|file| file.sync_all())
         .map_err(|error| io_error("syncing directory", path, error))
