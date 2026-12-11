@@ -620,6 +620,17 @@ fn real_read_only_authority_rejects_writes_and_preserves_rows() {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
     fs::set_permissions(&root, fs::Permissions::from_mode(0o555)).unwrap();
 
+    // Root (or CAP_DAC_OVERRIDE) ignores read-only permissions, so SQLite could
+    // still write and this test would fail for the wrong reason. Skip in that case.
+    if fs::OpenOptions::new().write(true).open(&path).is_ok() {
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        remove_database(&path);
+        fs::remove_dir_all(root).ok();
+        eprintln!("skipping: read-only permissions are not enforced for this user (root?)");
+        return;
+    }
+
     let error = tui_runtime::update_session_description(&path, 7, "new").unwrap_err();
 
     fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
