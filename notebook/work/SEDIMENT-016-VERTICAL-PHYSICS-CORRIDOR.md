@@ -1,10 +1,10 @@
 ---
 id: SEDIMENT-016
 kind: work
-state: candidate
+state: promoted
 authority: working
 created: 2026-09-27
-updated: 2026-09-27
+updated: 2026-12-11
 summary: "Test one simpler resize invariant: visible side edges remain physical walls, while terminal height becomes a render crop and already-placed sediment above it keeps settling through the canonical vertical corridor."
 ---
 
@@ -74,3 +74,7 @@ Owner qualitative review accepts the resulting live/resize experience, and the e
 ## Promotion boundary
 
 The owner has accepted the visual behavior and the exact persisted-mass/restart proof passes. This branch remains an owner-authorized candidate until promotion is explicit; `docs/SEDIMENT_AUTHORITY.md` remains the baseline. Do not silently rewrite accepted sediment authority from test evidence alone.
+
+## Promotion — 2026-12-11
+
+Promoted by explicit product-owner decision. The corridor shipped in v0.8.0, and `docs/SEDIMENT_AUTHORITY.md` (Geometry and canonical topology) now states it as accepted authority.
