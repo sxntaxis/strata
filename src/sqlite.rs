@@ -587,6 +587,33 @@ mod tests {
         }
     }
 
+    /// `tests/fixtures/schema_v1.sql` is the frozen schema of the first stable
+    /// release. When `CURRENT_SCHEMA_VERSION` moves past 1, this test fails until a
+    /// real v1 -> vN migration exists, so v1 profiles are never silently orphaned.
+    #[test]
+    fn frozen_v1_profile_opens_and_stays_intact() {
+        let directory = std::env::temp_dir().join(format!(
+            "strata-v1-fixture-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("strata.sqlite3");
+        let _ = std::fs::remove_file(&path);
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(include_str!("../tests/fixtures/schema_v1.sql"))
+                .unwrap();
+        }
+
+        let repository = SqliteRepository::open(&path).expect("v1 profile must open");
+        assert_eq!(repository.schema_version().unwrap(), CURRENT_SCHEMA_VERSION);
+        assert_eq!(repository.integrity_check().unwrap(), "ok");
+        drop(repository);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
     #[test]
     fn non_current_database_version_is_rejected() {
         let connection = Connection::open_in_memory().unwrap();
