@@ -229,3 +229,37 @@ fn database_profile_binding_fails_closed_after_copy() {
     assert!(!output.status.success());
     assert!(stderr(&output).contains("database belongs to profile"));
 }
+
+#[test]
+fn layer_add_creates_layer_that_start_can_use() {
+    let profile = TestProfile::new("layer-add");
+    profile.initialize();
+
+    let missing = profile.run(&["start", "Work"]);
+    assert!(!missing.status.success());
+    assert!(stderr(&missing).contains("strata layer add"));
+
+    let added = profile.run(&["layer", "add", "Work"]);
+    assert!(added.status.success(), "{}", stderr(&added));
+    assert!(String::from_utf8_lossy(&added.stdout).contains("Created layer 'Work'"));
+
+    let duplicate = profile.run(&["layer", "add", "work"]);
+    assert!(!duplicate.status.success());
+    assert!(stderr(&duplicate).contains("already exists"));
+
+    let idle = profile.run(&["layer", "add", "idle"]);
+    assert!(!idle.status.success());
+
+    let started = profile.run(&["start", "Work"]);
+    assert!(started.status.success(), "{}", stderr(&started));
+
+    let archived: i64 = Connection::open(profile.database_path())
+        .unwrap()
+        .query_row(
+            "SELECT sort_order FROM categories WHERE name = 'Work'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(archived > 0);
+}

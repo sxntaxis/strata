@@ -25,12 +25,13 @@ cargo run -- report --today
 Strata classifies elapsed time by **layer/category**. A layer owns the activity identity, color, and balance direction. Start or switch directly by layer name or ID:
 
 ```bash
+strata layer add Work
 strata start Work --desc "Implementation"
 strata stop
 strata report --today
 ```
 
-`stop` returns the continuous ledger to **idle** rather than creating unclassified time. Idle is category ID `0`: it remains part of sediment history while being excluded from ordinary active-time totals.
+`layer add` creates a layer from the CLI (same rules as the TUI: unique name, Idle reserved, an archived layer of the same name is restored). `stop` returns the continuous ledger to **idle** rather than creating unclassified time. Idle is category ID `0`: it remains part of sediment history while being excluded from ordinary active-time totals.
 
 ## Architecture
 

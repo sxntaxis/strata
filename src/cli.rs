@@ -45,6 +45,15 @@ pub struct Invocation {
 }
 
 #[derive(Subcommand, Debug)]
+pub enum LayerCommand {
+    #[command(about = "Create a layer (or restore an archived one with the same name)")]
+    Add {
+        #[arg(help = "Layer name")]
+        name: String,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 pub enum Cli {
     #[command(about = "Show the selected profile identity and complete authority paths")]
     Profile {
@@ -66,6 +75,9 @@ pub enum Cli {
         #[arg(long, help = "Session description/tag")]
         desc: Option<String>,
     },
+
+    #[command(subcommand, about = "Manage layers")]
+    Layer(LayerCommand),
 
     #[command(about = "Stop the current tracking session")]
     Stop {
@@ -259,6 +271,29 @@ pub fn start_session(layer: String, description: Option<String>) -> Result<(), S
     let database_path = sqlite::resolve_runtime_database()?;
     let started = sqlite::start_cli_session(&database_path, description, layer)?;
     println!("Started layer '{}'", started.category_name);
+    Ok(())
+}
+
+pub fn add_layer(name: String) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("Layer name cannot be empty".to_string());
+    }
+    #[cfg(unix)]
+    if let Some(response) = crate::ipc::send(&CommandIntent::AddLayer { name: name.clone() })? {
+        println!("{response}");
+        return Ok(());
+    }
+    let database_path = sqlite::resolve_runtime_database()?;
+    let appearance = crate::appearance::AppearanceState::load(false)
+        .or_else(|_| crate::appearance::AppearanceState::load(true))?;
+    let added = sqlite::add_cli_layer(&database_path, &name, |index| {
+        crate::appearance::encode_color_anchor(appearance.sand_color_at(index))
+    })?;
+    if added.restored {
+        println!("Restored archived layer '{}'", added.name);
+    } else {
+        println!("Created layer '{}'", added.name);
+    }
     Ok(())
 }
 
@@ -840,6 +875,12 @@ pub fn run_command(cli: Cli) {
         }
         Cli::Start { layer, desc } => {
             if let Err(e) = start_session(layer, desc) {
+                eprintln!("Error: {}", e);
+                std::process::exit(1);
+            }
+        }
+        Cli::Layer(LayerCommand::Add { name }) => {
+            if let Err(e) = add_layer(name) {
                 eprintln!("Error: {}", e);
                 std::process::exit(1);
             }
