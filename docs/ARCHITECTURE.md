@@ -84,7 +84,7 @@ A running TUI owns in-memory simulation/session state that cannot safely be bypa
 
 On Unix, `state/runtime.sock` beneath the selected profile is an ephemeral control transport:
 
-- same-profile CLI `status`, `start`, and `stop` route to the running TUI;
+- same-profile CLI `status`, `start`, `stop`, and `layer add` route to the running TUI;
 - the TUI executes the same current domain/SQLite operations as local input;
 - a second TUI for the same profile is refused;
 - stale/unreachable socket evidence falls back to headless SQLite operation;

@@ -4,7 +4,7 @@ Status: implemented and certified
 Program: SEDIMENT-002 + PLATEAU-001H hardening
 Current completed unit: PLATEAU-001H H4 grain-causal contact + SandState v5 published and real-profile green
 Issues completed: #6, #7, #16, #18, #26
-Last reviewed: 2026-08-28
+Last reviewed: 2026-12-11
 
 ## Purpose
 
@@ -35,7 +35,7 @@ The persisted logical grid owns coordinates, neighborhoods, category composition
 
 Canvas growth never runs gravity or repacks existing grains. Pending logical mass may occupy newly available capacity through the normal pending-grain placement path. Once a maximum extent has been reached, shrink/grow oscillation within that extent is idempotent at the `SandState` level.
 
-The current viewport is the active live-physics basin. New live grains enter at the visible top edge, gravity and diagonal movement remain within the visible rectangle, and the visible left and right edges act as temporary walls. Grains hidden by shrink remain frozen at their canonical coordinates and become active again when re-expansion makes them visible. Full clear is the one exception to monotonic canvas retention: it removes all placed and pending mass and resets the empty canonical canvas to the current viewport dimensions. Category-specific clearing, including Idle clear, preserves canonical extent.
+The active physics corridor (SEDIMENT-016) is the current visible width by the full canonical height: horizontal viewport edges are physical walls and vertical edges are not. New live grains and rain still enter at the visible top edge, and the visible left and right edges act as temporary walls. Terminal height is a render crop only, so already-placed sediment above a shortened viewport keeps settling through the canonical vertical corridor and never freezes as a shelf. Grains hidden by a width shrink remain frozen at their canonical coordinates and become active again when re-expansion makes them visible. The corridor changes no persistence or schema, deletes or repacks no hidden sand, and adds no history-specific rules; disposable historical previews inherit it automatically. Full clear is the one exception to monotonic canvas retention: it removes all placed and pending mass and resets the empty canonical canvas to the current viewport dimensions. Category-specific clearing, including Idle clear, preserves canonical extent.
 
 ## SandState persistence
 
