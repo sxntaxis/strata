@@ -1,13 +1,15 @@
-#![cfg(unix)]
-
 use std::{
     io::{BufRead, BufReader, BufWriter, Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream};
+
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
 
 use crate::{command::CommandIntent, profile};
 
@@ -43,6 +45,8 @@ impl CommandServer {
         listener
             .set_nonblocking(true)
             .map_err(|error| format!("cannot configure profile control socket: {error}"))?;
+        // Windows has no unprivileged symlinks; clients connect to the bound path directly.
+        #[cfg(unix)]
         if bound_path != socket_path {
             std::os::unix::fs::symlink(&bound_path, &socket_path).map_err(|error| {
                 let _ = std::fs::remove_file(&bound_path);
@@ -246,7 +250,7 @@ fn write_response(stream: &mut UnixStream, response: &Response) -> Result<(), St
     writer.flush().map_err(|error| error.to_string())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

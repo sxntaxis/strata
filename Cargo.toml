@@ -58,3 +58,6 @@ codegen-units = 1
 # Distribution profile used by cargo-dist.
 [profile.dist]
 inherits = "release"
+
+[target."cfg(windows)".dependencies]
+uds_windows = "1.2.1"
