@@ -26,7 +26,7 @@ const CLASSIC_REPOSE_LOW: u8 = 1;
 const CLASSIC_REPOSE_MID: u8 = 2;
 const CLASSIC_REPOSE_HIGH: u8 = 3;
 const CLASSIC_REPOSE_ANCHOR: u8 = 4;
-const GOLDEN_RATIO: f64 = 1.618_033_988_749_895;
+const GOLDEN_RATIO: f64 = std::f64::consts::GOLDEN_RATIO;
 const RAIN_FOCUS_BIAS_PROBABILITY: f64 = 1.0 / (GOLDEN_RATIO * GOLDEN_RATIO);
 // RAIN-005B2 keeps RAIN-004's exact long-run golden-small focus authority,
 // but distributes that authority with a seed-phased low-discrepancy rotation.
@@ -1264,13 +1264,11 @@ impl ClassicSandboxEngine {
             (bounds.x_start, bounds.x_end)
         };
 
-        for x in fill_x_start..fill_x_end {
-            for depth in 0..fill_height {
-                let layer = depth.saturating_mul(category_ids.len()) / fill_height;
-                let category_id = category_ids[layer.min(category_ids.len() - 1)];
-                let y = bounds.y_end - 1 - depth;
-                self.surface.grid[y][x] = Some(category_id);
-            }
+        for depth in 0..fill_height {
+            let layer = depth.saturating_mul(category_ids.len()) / fill_height;
+            let category_id = category_ids[layer.min(category_ids.len() - 1)];
+            let y = bounds.y_end - 1 - depth;
+            self.surface.grid[y][fill_x_start..fill_x_end].fill(Some(category_id));
         }
 
         self.runtime_index = None;
@@ -1601,6 +1599,8 @@ impl ClassicSandboxEngine {
             .min(bounds.x_end);
         let mut sum = 0usize;
         let mut count = 0usize;
+        // Column scan: `x` selects a column across many rows, so indexing is clearer.
+        #[allow(clippy::needless_range_loop)]
         for x in sample_start..sample_end {
             let mut top = bounds.y_end;
             while top > bounds.y_start && self.surface.grid[top - 1][x].is_some() {
@@ -1976,8 +1976,8 @@ impl ClassicSandboxEngine {
         source_y: usize,
     ) -> usize {
         let mut depth = 0usize;
-        for y in source_y + 1..bounds.y_end {
-            if self.surface.grid[y][target_x].is_some() {
+        for row in &self.surface.grid[source_y + 1..bounds.y_end] {
+            if row[target_x].is_some() {
                 break;
             }
             depth += 1;
@@ -2982,8 +2982,8 @@ mod tests {
         assert_eq!(engine.movement_counts(), (0, 0));
 
         for x in bounds.x_start..bounds.x_end {
-            for y in bounds.y_start..bounds.y_end - fill_height {
-                assert_eq!(engine.surface.grid[y][x], None);
+            for row in &engine.surface.grid[bounds.y_start..bounds.y_end - fill_height] {
+                assert_eq!(row[x], None);
             }
             for depth in 0..fill_height {
                 let layer = depth * categories.len() / fill_height;
@@ -3621,12 +3621,10 @@ mod tests {
             let offset = (focus_width / 6).max(1);
             let left_center = focus.saturating_sub(offset).max(start);
             let radius = (focus_width / 12).max(1);
-            for x in
-                left_center.saturating_sub(radius)..=(left_center + radius).min(bounds.x_end - 1)
-            {
-                for depth in 0..8usize {
-                    engine.surface.grid[floor - depth][x] = Some(CategoryId(1));
-                }
+            let x_range =
+                left_center.saturating_sub(radius)..=(left_center + radius).min(bounds.x_end - 1);
+            for depth in 0..8usize {
+                engine.surface.grid[floor - depth][x_range.clone()].fill(Some(CategoryId(1)));
             }
             engine.rain_focus_direction = -1;
             assert_eq!(
@@ -3735,9 +3733,7 @@ mod tests {
 
         engine.spawn(CategoryId(1));
         let focus_before = engine.rain_focus_x;
-        for x in bounds.x_start..bounds.x_end {
-            engine.surface.grid[ingress_y][x] = Some(CategoryId(1));
-        }
+        engine.surface.grid[ingress_y][bounds.x_start..bounds.x_end].fill(Some(CategoryId(1)));
         engine.runtime_index = None;
         engine.spawn(CategoryId(2));
         assert_eq!(engine.pending_count(), 1);
@@ -3781,9 +3777,7 @@ mod tests {
         assert_eq!(engine.rain_last_category_id, Some(CategoryId(1)));
         assert_eq!(engine.rain_focus_rephase_remaining, 0);
 
-        for x in bounds.x_start..bounds.x_end {
-            engine.surface.grid[ingress_y][x] = Some(CategoryId(1));
-        }
+        engine.surface.grid[ingress_y][bounds.x_start..bounds.x_end].fill(Some(CategoryId(1)));
         engine.runtime_index = None;
         engine.spawn(CategoryId(2));
         assert_eq!(engine.pending_count(), 1);
@@ -3832,9 +3826,14 @@ mod tests {
             let bounds = engine.surface.viewport_bounds().expect("visible basin");
             let ingress_y = bounds.y_start;
             let first_gap = bounds.x_start + 3;
-            for x in bounds.x_start..bounds.x_end {
+            for (x, cell) in engine.surface.grid[ingress_y]
+                .iter_mut()
+                .enumerate()
+                .take(bounds.x_end)
+                .skip(bounds.x_start)
+            {
                 if x != first_gap {
-                    engine.surface.grid[ingress_y][x] = Some(CategoryId(1));
+                    *cell = Some(CategoryId(1));
                 }
             }
             engine.runtime_index = None;

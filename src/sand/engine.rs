@@ -949,9 +949,7 @@ impl SandEngine {
         }
 
         let floor_y = bounds.y_end - 1;
-        for x in bounds.x_start..bounds.x_end {
-            self.mobilized[floor_y][x] = false;
-        }
+        self.mobilized[floor_y][bounds.x_start..bounds.x_end].fill(false);
 
         self.derive_supported_heights(bounds);
         let _ = self.topple_one_mobilized_surface(bounds);
@@ -2523,8 +2521,8 @@ mod organic_formation_tests {
         let mut mass = 0usize;
         for (offset, &height) in heights.iter().enumerate() {
             let x = x_start + offset;
-            for y in bottom - height..bottom {
-                engine.grid[y][x] = Some(CategoryId::new(1));
+            for row in &mut engine.grid[bottom - height..bottom] {
+                row[x] = Some(CategoryId::new(1));
                 mass += 1;
             }
         }
@@ -2586,9 +2584,9 @@ mod organic_formation_tests {
         engine.clear();
         let x = engine.grid_width_dots / 2;
         let bottom = engine.grid_height_dots - 1;
-        for y in bottom - 4..=bottom {
-            engine.grid[y][x] = Some(CategoryId::new(1));
-            engine.grid[y][x + 1] = Some(CategoryId::new(2));
+        for row in &mut engine.grid[bottom - 4..=bottom] {
+            row[x] = Some(CategoryId::new(1));
+            row[x + 1] = Some(CategoryId::new(2));
         }
         engine.grid[bottom - 6][x] = Some(CategoryId::new(1));
         engine.grain_count = 11;
@@ -2781,14 +2779,14 @@ mod organic_formation_tests {
         let stable_x = legacy.grid_width_dots / 2;
         let unstable_x = stable_x - 4;
 
-        for y in bottom - 6..bottom {
-            legacy.grid[y][stable_x] = Some(CategoryId::new(1));
+        for row in legacy.grid[bottom - 6..bottom].iter_mut() {
+            row[stable_x] = Some(CategoryId::new(1));
         }
-        for y in bottom - 5..bottom {
-            legacy.grid[y][stable_x + 1] = Some(CategoryId::new(1));
+        for row in legacy.grid[bottom - 5..bottom].iter_mut() {
+            row[stable_x + 1] = Some(CategoryId::new(1));
         }
-        for y in bottom - 2..bottom {
-            legacy.grid[y][unstable_x] = Some(CategoryId::new(1));
+        for row in legacy.grid[bottom - 2..bottom].iter_mut() {
+            row[unstable_x] = Some(CategoryId::new(1));
         }
         legacy.grain_count = 13;
 
@@ -3177,9 +3175,7 @@ mod conservation_tests {
     fn spawn_scans_every_ingress_column_before_blocking() {
         let mut engine = SandEngine::new(4, 2);
         let ingress_width = engine.grid[0].len();
-        for x in 0..ingress_width - 1 {
-            engine.grid[0][x] = Some(CategoryId::new(1));
-        }
+        engine.grid[0][0..ingress_width - 1].fill(Some(CategoryId::new(1)));
         engine.grain_count = ingress_width - 1;
 
         engine.spawn(CategoryId::new(2));
@@ -3193,9 +3189,7 @@ mod conservation_tests {
     fn blocked_spawn_remains_logical_until_ingress_reopens() {
         let mut engine = SandEngine::new(3, 2);
         let ingress_width = engine.grid[0].len();
-        for x in 0..ingress_width {
-            engine.grid[0][x] = Some(CategoryId::new(1));
-        }
+        engine.grid[0][0..ingress_width].fill(Some(CategoryId::new(1)));
         engine.grain_count = ingress_width;
 
         engine.spawn(CategoryId::new(2));

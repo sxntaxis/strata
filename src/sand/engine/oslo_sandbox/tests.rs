@@ -806,10 +806,10 @@ fn rainbow_fill_populates_exactly_eighty_percent_of_current_visible_window() {
     let grains = engine.debug_fill_rainbow_80(&categories).unwrap();
 
     assert_eq!(grains, (end - start) * expected_height);
-    for site in start..end {
-        assert_eq!(engine.columns[site].len(), expected_height);
-        assert_eq!(engine.columns[site].first().copied(), Some(categories[0]));
-        assert_eq!(engine.columns[site].last().copied(), Some(categories[3]));
+    for column in &engine.columns[start..end] {
+        assert_eq!(column.len(), expected_height);
+        assert_eq!(column.first().copied(), Some(categories[0]));
+        assert_eq!(column.last().copied(), Some(categories[3]));
     }
     assert!(engine.columns[..start].iter().all(Vec::is_empty));
     assert!(engine.columns[end..].iter().all(Vec::is_empty));
@@ -836,13 +836,19 @@ fn rainbow_fillhalf_populates_centered_half_of_current_visible_width() {
         .unwrap();
 
     assert_eq!(grains, expected_width * expected_height);
-    for site in visible_start..visible_end {
+    for (site, column) in engine
+        .columns
+        .iter()
+        .enumerate()
+        .take(visible_end)
+        .skip(visible_start)
+    {
         if (expected_start..expected_end).contains(&site) {
-            assert_eq!(engine.columns[site].len(), expected_height);
-            assert_eq!(engine.columns[site].first().copied(), Some(categories[0]));
-            assert_eq!(engine.columns[site].last().copied(), Some(categories[3]));
+            assert_eq!(column.len(), expected_height);
+            assert_eq!(column.first().copied(), Some(categories[0]));
+            assert_eq!(column.last().copied(), Some(categories[3]));
         } else {
-            assert!(engine.columns[site].is_empty());
+            assert!(column.is_empty());
         }
     }
 }
