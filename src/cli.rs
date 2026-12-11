@@ -249,7 +249,6 @@ pub fn start_session(layer: String, description: Option<String>) -> Result<(), S
     if layer.trim().is_empty() {
         return Err("Layer name cannot be empty".to_string());
     }
-    #[cfg(unix)]
     if let Some(response) = crate::ipc::send(&CommandIntent::Start {
         layer: layer.clone(),
         tag: description.clone(),
@@ -264,7 +263,6 @@ pub fn start_session(layer: String, description: Option<String>) -> Result<(), S
 }
 
 pub fn stop_session(accept_clock_jump: bool) -> Result<usize, String> {
-    #[cfg(unix)]
     if let Some(response) = crate::ipc::send(&CommandIntent::Stop {
         layer: None,
         tag: None,
@@ -286,7 +284,6 @@ pub fn stop_session(accept_clock_jump: bool) -> Result<usize, String> {
 }
 
 pub fn status() -> Result<(), String> {
-    #[cfg(unix)]
     if let Some(response) = crate::ipc::send(&CommandIntent::Status)? {
         println!("{response}");
         return Ok(());
