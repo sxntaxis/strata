@@ -81,7 +81,7 @@ The entries below are the historical record that led to 0.8.0. Statuses in them 
 
 ## SEDIMENT-016 vertical physics corridor — 2026-09-27
 
-**MACHINE PROOF PASSED / PROMOTION STILL EXPLICIT:** owner review accepts the vertical-corridor behavior. Isolated PTY checks covered height and width changes, repeated resize oscillation, historical Balance, and a 320-dot canonical height viewed in a 10×80 pane (4.0% of one CPU core over five seconds). The all-feature suite also passes the exact per-category placed-plus-pending mass proof across vertical-corridor updates, SQLite persistence, restart, and re-expansion. `docs/SEDIMENT_AUTHORITY.md` remains unchanged pending explicit promotion. See `notebook/work/SEDIMENT-016-VERTICAL-PHYSICS-CORRIDOR.md`.
+**PROMOTED 2026-12-11 into `docs/SEDIMENT_AUTHORITY.md` by owner decision (originally: MACHINE PROOF PASSED / PROMOTION STILL EXPLICIT):** owner review accepts the vertical-corridor behavior. Isolated PTY checks covered height and width changes, repeated resize oscillation, historical Balance, and a 320-dot canonical height viewed in a 10×80 pane (4.0% of one CPU core over five seconds). The all-feature suite also passes the exact per-category placed-plus-pending mass proof across vertical-corridor updates, SQLite persistence, restart, and re-expansion. See `notebook/work/SEDIMENT-016-VERTICAL-PHYSICS-CORRIDOR.md`.
 
 ## RAIN-005 production cutover correction — 2026-09-10
 
