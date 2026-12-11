@@ -75,6 +75,80 @@ pub(crate) struct SqliteCliSnapshot {
     pub active_session: Option<SqliteCliActiveSession>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SqliteCliAddLayerResult {
+    pub name: String,
+    pub restored: bool,
+}
+
+/// Creates a Layer headlessly with the same rules as the TUI: the name must be
+/// unique (case-insensitive), Idle and deletion tombstone names are reserved,
+/// and an archived Layer of the same name is restored instead of duplicated.
+pub(crate) fn add_layer(
+    database_path: &Path,
+    name: &str,
+    color_for_index: impl FnOnce(usize) -> Result<i64, String>,
+) -> Result<SqliteCliAddLayerResult, String> {
+    let requested = name.trim();
+    if requested.is_empty() {
+        return Err("Layer name cannot be empty".to_string());
+    }
+    if is_drift_name(requested) || requested == "0" {
+        return Err("That name is reserved for Idle".to_string());
+    }
+    if requested
+        .to_ascii_lowercase()
+        .starts_with("__strata_deleted_layer_")
+    {
+        return Err("That Layer name is reserved".to_string());
+    }
+    let mut repository = open_cli_repository(database_path)?;
+    let categories = repository
+        .list_categories(true)
+        .map_err(|error| error.to_string())?;
+    if let Some(existing) = categories
+        .iter()
+        .find(|category| category.name.eq_ignore_ascii_case(requested))
+    {
+        if existing.archived_at_utc.is_none() {
+            return Err(format!("Layer '{}' already exists", existing.name));
+        }
+        repository
+            .restore_category(existing.id)
+            .map_err(|error| error.to_string())?;
+        return Ok(SqliteCliAddLayerResult {
+            name: existing.name.clone(),
+            restored: true,
+        });
+    }
+    let active_layers = categories
+        .iter()
+        .filter(|category| category.id != 0 && category.archived_at_utc.is_none())
+        .count();
+    let color_index = color_for_index(active_layers)?;
+    let id = repository
+        .create_category(&super::repository::NewCategoryRecord {
+            name: requested,
+            description: "",
+            color_index,
+            balance_effect: 0,
+        })
+        .map_err(|error| error.to_string())?;
+    repository
+        .connection
+        .execute(
+            "UPDATE categories
+             SET sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories)
+             WHERE id = ?1",
+            [id],
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(SqliteCliAddLayerResult {
+        name: requested.to_string(),
+        restored: false,
+    })
+}
+
 pub(crate) fn start_session(
     database_path: &Path,
     description: Option<String>,
@@ -95,7 +169,9 @@ pub(crate) fn start_session(
             category.name.eq_ignore_ascii_case(requested) || category.id.to_string() == requested
         })
     }
-    .ok_or_else(|| format!("Layer '{requested}' not found"))?;
+    .ok_or_else(|| {
+        format!("Layer '{requested}' not found; create it with: strata layer add \"{requested}\"")
+    })?;
 
     let description = canonicalize_and_remember_tag(
         &mut repository,
