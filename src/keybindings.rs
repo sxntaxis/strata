@@ -1356,7 +1356,7 @@ mod tests {
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
-        PathBuf::from(format!("/tmp/{prefix}_{now}.json"))
+        std::env::temp_dir().join(format!("{prefix}_{now}.json"))
     }
 
     fn load_keymap_for_test(path: &std::path::Path) -> Result<Keymap, String> {
