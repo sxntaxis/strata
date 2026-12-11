@@ -1,7 +1,23 @@
 [package]
-name = "strata"
+name = "strata-time"
 version = "0.8.0"
 edition = "2024"
+rust-version = "1.94"
+description = "A terminal time tracker where your hours settle as sand"
+license = "GPL-3.0-only"
+repository = "https://github.com/sxntaxis/strata"
+homepage = "https://github.com/sxntaxis/strata"
+readme = "README.md"
+keywords = ["time-tracker", "tui", "cli", "productivity"]
+categories = ["command-line-utilities"]
+
+[lib]
+name = "strata"
+path = "src/lib.rs"
+
+[[bin]]
+name = "strata"
+path = "src/main.rs"
 
 [dependencies]
 ratatui = "0.26"
@@ -38,3 +54,10 @@ opt-level = 2
 strip = true
 lto = true
 codegen-units = 1
+
+# Distribution profile used by cargo-dist.
+[profile.dist]
+inherits = "release"
+
+[target."cfg(windows)".dependencies]
+uds_windows = "1.2.1"

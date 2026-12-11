@@ -3680,7 +3680,6 @@ fn run_application_loop(
     app: &mut App,
     terminal: &mut ManagedTerminal,
 ) -> Result<Option<String>, io::Error> {
-    #[cfg(unix)]
     let command_server = crate::ipc::CommandServer::bind().map_err(io::Error::other)?;
     let physics_rate = Duration::from_millis(TIME_SETTINGS.physics_ms);
     let tick_rate = Duration::from_millis(TIME_SETTINGS.tick_ms);
@@ -3693,7 +3692,6 @@ fn run_application_loop(
 
     'runtime: loop {
         loop {
-            #[cfg(unix)]
             if let Err(error) =
                 command_server.process_pending(|command| app.execute_command(command))
             {

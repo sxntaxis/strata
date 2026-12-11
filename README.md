@@ -9,6 +9,7 @@ A fast, local-first time tracker for your terminal. Every second you track becom
 [![CI](https://github.com/sxntaxis/strata/actions/workflows/ci.yml/badge.svg)](https://github.com/sxntaxis/strata/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/sxntaxis/strata?display_name=tag)](https://github.com/sxntaxis/strata/releases)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-orange)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 <img src="docs/media/strata-tui.gif" alt="Strata's terminal UI: colored sand falling and settling into layers as the active layer changes" width="760">
 
@@ -26,13 +27,15 @@ A fast, local-first time tracker for your terminal. Every second you track becom
 
 ## Install
 
-Strata is a Rust program. There are no prebuilt binaries yet, so you build it from source (you need a recent stable [Rust toolchain](https://rustup.rs)).
+**Prebuilt binaries** for Linux, macOS and Windows are attached to each [GitHub release](https://github.com/sxntaxis/strata/releases); download the archive for your platform and put `strata` on your `PATH`.
+
+**From crates.io** (needs a recent stable [Rust toolchain](https://rustup.rs)):
 
 ```bash
-cargo install --git https://github.com/sxntaxis/strata
+cargo install strata-time
 ```
 
-Or from a checkout:
+**From source:**
 
 ```bash
 git clone https://github.com/sxntaxis/strata
@@ -40,7 +43,7 @@ cd strata
 cargo install --path .
 ```
 
-Make sure `~/.cargo/bin` is on your `PATH`, then run `strata`.
+The installed command is `strata`. Make sure `~/.cargo/bin` is on your `PATH`, then run `strata`.
 
 ## Quickstart
 
@@ -59,6 +62,7 @@ Prefer the shell? Layers you forged in the TUI work from the CLI too:
 </p>
 
 ```bash
+strata layer add Work                       # create a layer from the CLI
 strata start Work --desc "Implementation"   # start or switch layers
 strata status                               # what is running right now
 strata stop                                 # back to idle

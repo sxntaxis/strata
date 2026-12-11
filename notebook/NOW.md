@@ -3,15 +3,26 @@ id: NOW-001
 kind: status
 state: active
 created: 2026-08-01
-updated: 2026-09-30
+updated: 2026-12-11
 authority: working
-summary: "Strata 0.8.0 RC1 is staged from the owner-approved, natively validated D082 baseline; release certification is the active frontier and product semantics are frozen."
-next: "Run the 0.8.0 release-candidate native gates, multi-size PTY smoke, active-session continuity, recovery smoke, and copied-real-profile rehearsal; if green, push to draft PR #112 without merging, tagging, or installing yet."
+summary: "Strata 0.8.0 shipped on 2026-10-01 (tag v0.8.0, release commit 934494dc) after RC1 certification passed and PRs #97–#112 landed; the release program is closed and no product program is open yet."
+next: "Owner decides whether to promote SEDIMENT-016's machine-proven vertical physics corridor into docs/SEDIMENT_AUTHORITY.md; then open the first post-0.8.0 program, with the explicitly deferred Settings/palette work as the leading candidate."
 ---
 
-## RELEASE-0.8.0 RC1 certification — 2026-09-30
+## Post-0.8.0 frontier — 2026-12-11
 
-Product semantics are frozen at the owner-approved D082 baseline. RC1 changes only package/release metadata plus test-only edge coverage for the already accepted permissive Date grammar. The release candidate must pass the repository-native checks, release build/version smoke, PTY sizes, active-session continuity, persistence/offline recovery smoke, SQLite doctor on disposable authority, and copied-real-profile rehearsal before merge/tag/install. PR #112 remains draft during certification.
+**NO ACTIVE PROGRAM / NEXT EDGE IS AN OWNER DECISION.** With 0.8.0 shipped, the next bounded edge is:
+
+1. **SEDIMENT-016 promotion gate.** The vertical physics corridor is owner-accepted and machine-proven (resize/restart custody, exact placed-plus-pending mass proof) and shipped in 0.8.0, but `docs/SEDIMENT_AUTHORITY.md` does not yet describe it. Accepted runtime behavior therefore runs ahead of accepted authority. The owner either promotes it through a Notebook-only `docs/` change or records why it stays unpromoted. See `notebook/work/SEDIMENT-016-VERTICAL-PHYSICS-CORRIDOR.md`.
+2. **First post-0.8.0 program.** Settings/palette behavior was explicitly deferred throughout INTERACTION-GRAMMAR-001 and is the leading candidate. Open it as a new bounded work unit under `notebook/work/` only after the owner scopes it.
+
+Unknown: whether 0.8.0 has been installed over the owner's live profile. The release record does not say, so do not assume it.
+
+## RELEASE-0.8.0 shipped — 2026-10-01
+
+**RELEASED / PROGRAM CLOSED.** PR #112 merged on 2026-09-30 (with #108–#111 landing alongside it) and `v0.8.0` was tagged and published as "Strata 0.8.0" on 2026-10-01. Release commit `934494dc67876d953aab491b78761a066d2f302e`, release tree `dc537539fc92c24d2662fde6b43733703133705d`. Certification after landing PRs #97–#112 passed: 603 library + 25 integration/process tests (20 ignored), strict Clippy and formatting, SQLite doctor, release TUI open/quit/reopen, active-session restart continuity, and the owner populated-profile PTY review. That owner review closes the final visual gates that the INTERACTION-GRAMMAR-001 entries below still describe as pending. The RC1 rule froze product semantics at the owner-approved D082 baseline; RC1 changed only package/release metadata plus test-only Date-grammar edge coverage.
+
+The entries below are the historical record that led to 0.8.0. Statuses in them (draft PRs, pending validation, pending owner review) describe their own date, not the current state.
 
 ## INTERACTION-GRAMMAR-001 coherent keyboard ownership — 2026-09-30
 
@@ -70,7 +81,7 @@ Product semantics are frozen at the owner-approved D082 baseline. RC1 changes on
 
 ## SEDIMENT-016 vertical physics corridor — 2026-09-27
 
-**MACHINE PROOF PASSED / PROMOTION STILL EXPLICIT:** owner review accepts the vertical-corridor behavior. Isolated PTY checks covered height and width changes, repeated resize oscillation, historical Balance, and a 320-dot canonical height viewed in a 10×80 pane (4.0% of one CPU core over five seconds). The all-feature suite also passes the exact per-category placed-plus-pending mass proof across vertical-corridor updates, SQLite persistence, restart, and re-expansion. `docs/SEDIMENT_AUTHORITY.md` remains unchanged pending explicit promotion. See `notebook/work/SEDIMENT-016-VERTICAL-PHYSICS-CORRIDOR.md`.
+**PROMOTED 2026-12-11 into `docs/SEDIMENT_AUTHORITY.md` by owner decision (originally: MACHINE PROOF PASSED / PROMOTION STILL EXPLICIT):** owner review accepts the vertical-corridor behavior. Isolated PTY checks covered height and width changes, repeated resize oscillation, historical Balance, and a 320-dot canonical height viewed in a 10×80 pane (4.0% of one CPU core over five seconds). The all-feature suite also passes the exact per-category placed-plus-pending mass proof across vertical-corridor updates, SQLite persistence, restart, and re-expansion. See `notebook/work/SEDIMENT-016-VERTICAL-PHYSICS-CORRIDOR.md`.
 
 ## RAIN-005 production cutover correction — 2026-09-10
 
