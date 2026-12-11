@@ -37,7 +37,7 @@ const OSLO_THRESHOLD_HIGH: u8 = 2;
 const OSLO_THRESHOLD_RNG_XOR: u64 = 0xA24B_AED4_963E_E407;
 const OSLO_RAIN_RNG_XOR: u64 = 0xD1B5_4A32_D192_ED03;
 const OSLO_RELAX_RNG_XOR: u64 = 0x94D0_49BB_1331_11EB;
-const GOLDEN_RATIO: f64 = 1.618_033_988_749_895;
+const GOLDEN_RATIO: f64 = std::f64::consts::GOLDEN_RATIO;
 const RAIN_FOCUS_BIAS_ONE_IN: usize = 10;
 // At the normal one-grain-per-second cadence, a full golden-corridor traverse
 // takes about twelve simulated hours. Waypoints live in opposite outer sixths
