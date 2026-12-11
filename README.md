@@ -152,6 +152,6 @@ cargo test --all-features
 <details>
 <summary>How the demo recordings were made</summary>
 
-The GIFs are recordings of the real `strata` binary driven through a pseudo-terminal. To show a whole day of layers in seconds, the TUI recording used a debug build's `testingcheats advance` command to fast-forward the sand simulation, and the Balance and CLI recordings use a demo profile seeded with a week of sessions.
+The GIFs are recordings of the real `strata` binary in a pseudo-terminal, using a demo profile seeded with two weeks of sessions. To fit a working day into a few seconds, the TUI recording runs the app on a sped-up clock while layers are switched with `strata start`, so the sand you see is real, authoritative sediment. Balance is recorded on the sand that run left behind.
 
 </details>
