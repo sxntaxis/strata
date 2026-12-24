@@ -192,7 +192,12 @@ pub(crate) fn start_session(
                     .map_err(|error| error.to_string())?;
             }
         } else {
-            let interval = checked_active_interval(&active.started_at_utc, now, false)?;
+            let interval = checked_active_interval(
+                &active.started_at_utc,
+                now,
+                // Weeks of idle are ordinary; only unattended work needs review.
+                active.category_id == 0,
+            )?;
             let next_stable_id = stable_id("cli", now);
             let operation_id = transition_identity(
                 "switch",

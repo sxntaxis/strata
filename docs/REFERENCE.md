@@ -86,9 +86,9 @@ Strata uses distinct clocks for distinct truths:
 - **Civil start/end rendering and reporting-cycle allocation** use the validated fixed UTC offset from `keymap.json`.
 - **Historical allocation** uses each completed session's persisted fixed-offset boundary policy and absolute interval; later setting changes do not redivide old history.
 
-At a live finish or layer switch, Strata reconciles monotonic elapsed time against observed UTC wall time. A divergence greater than five seconds is treated as a clock discontinuity: the transition fails visibly and active state remains available for recovery rather than being converted into ordinary work.
+At a live finish or layer switch, Strata reconciles monotonic elapsed time against observed UTC wall time. A divergence greater than five seconds is treated as a clock discontinuity: the transition fails visibly and active state remains available for recovery rather than being converted into ordinary work. When the computer sleeps while the TUI is open and a Layer is running, Strata asks on wake-up what the slept time was.
 
-CLI stops and recovered sessions cannot reconstruct a cross-process monotonic clock, so they use a checked UTC wall interval. Future starts are rejected. An unattended interval above seven days requires explicit confirmation:
+CLI stops and recovered sessions cannot reconstruct a cross-process monotonic clock, so they use a checked UTC wall interval. Future starts are rejected. An unattended Layer interval above seven days requires explicit confirmation (Idle never does):
 
 ```bash
 strata stop --accept-clock-jump

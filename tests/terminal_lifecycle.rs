@@ -1113,3 +1113,150 @@ fn a_change_that_was_not_saved_is_reported_as_a_failure() {
     assert!(combined_output(&stop).contains("Storage failure"));
     drop(tui);
 }
+
+/// A profile whose processes share a wall clock that can jump, as after a suspend.
+struct SleepyProfile {
+    profile: TerminalProfile,
+    library: PathBuf,
+    skew: PathBuf,
+}
+
+impl SleepyProfile {
+    fn new(name: &str) -> Self {
+        let profile = TerminalProfile::new(name);
+        profile.seed_work_category();
+        let library = profile.root.join("clock_skew.so");
+        // Building SQLite already requires a C compiler.
+        let built = Command::new("cc")
+            .args(["-shared", "-fPIC", "-o"])
+            .arg(&library)
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/support/clock_skew.c"
+            ))
+            .status()
+            .expect("a C compiler should be available");
+        assert!(built.success());
+        let skew = profile.root.join("skew");
+        fs::write(&skew, "0").unwrap();
+        Self {
+            profile,
+            library,
+            skew,
+        }
+    }
+
+    fn command(&self) -> Command {
+        let mut command = self.profile.strata_command();
+        command
+            .env("LD_PRELOAD", &self.library)
+            .env("STRATA_TEST_CLOCK_SKEW", &self.skew);
+        command
+    }
+
+    fn cli(&self, args: &[&str]) -> Output {
+        self.command().args(args).output().unwrap()
+    }
+
+    fn open(&self) -> PtyChild {
+        let tui = pty::spawn(self.command()).unwrap();
+        wait_until_running(&self.profile);
+        tui
+    }
+
+    fn sleep_for(&self, seconds: u32) {
+        fs::write(&self.skew, seconds.to_string()).unwrap();
+        thread::sleep(Duration::from_millis(400));
+    }
+}
+
+#[test]
+fn sleeping_while_a_layer_runs_asks_what_the_time_was() {
+    for (answer, layer) in [(&b"\r"[..], 0), (b"\x1b[A\x1b[A\r", 1)] {
+        let sleepy = SleepyProfile::new("sleep-working");
+        let mut tui = sleepy.open();
+        assert!(sleepy.cli(&["start", "Work"]).status.success());
+        thread::sleep(Duration::from_millis(1_200));
+        sleepy.sleep_for(3_600);
+
+        let refused = sleepy.cli(&["stop"]);
+        assert!(combined_output(&refused).contains("recovery question"));
+        tui.write_all(answer).unwrap();
+        thread::sleep(Duration::from_millis(400));
+        let stop = sleepy.cli(&["stop"]);
+        assert!(stop.status.success(), "{}", combined_output(&stop));
+
+        let slept = completed_seconds(&sleepy.profile, layer).unwrap_or_default();
+        let awake = completed_seconds(&sleepy.profile, 1 - layer).unwrap_or_default();
+        assert!((3_599..3_610).contains(&slept), "layer {layer}: {slept}");
+        assert!(awake < 10, "layer {}: {awake}", 1 - layer);
+        quit_tui(&mut tui);
+    }
+}
+
+#[test]
+fn sleeping_while_idle_needs_no_answer() {
+    let sleepy = SleepyProfile::new("sleep-idle");
+    let mut tui = sleepy.open();
+    thread::sleep(Duration::from_millis(1_200));
+    sleepy.sleep_for(3_600);
+    let start = sleepy.cli(&["start", "Work"]);
+    assert!(start.status.success(), "{}", combined_output(&start));
+    let idle = completed_seconds(&sleepy.profile, 0).unwrap_or_default();
+    assert!((3_600..3_610).contains(&idle), "{idle}");
+    quit_tui(&mut tui);
+}
+
+#[test]
+fn weeks_of_idle_never_block_the_next_start() {
+    let profile = TerminalProfile::new("idle-for-weeks");
+    profile.seed_work_category();
+    let idle_for_weeks = || {
+        assert!(profile.cli(&["start", "Work"]).status.success());
+        assert!(profile.cli(&["stop"]).status.success());
+        Connection::open(profile.database_path())
+            .unwrap()
+            .execute(
+                "UPDATE active_session
+                 SET started_at_utc = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')",
+                [],
+            )
+            .unwrap();
+    };
+    idle_for_weeks();
+    let start = profile.cli(&["start", "Work"]);
+    assert!(start.status.success(), "{}", combined_output(&start));
+
+    idle_for_weeks();
+    let mut tui = spawn_live_tui(&profile);
+    wait_until_running(&profile);
+    let start = profile.cli(&["start", "Work"]);
+    assert!(start.status.success(), "{}", combined_output(&start));
+    quit_tui(&mut tui);
+}
+
+#[test]
+fn enter_keeps_tracking_the_layer_after_a_deliberate_detach() {
+    let profile = TerminalProfile::new("detach-enter");
+    profile.seed_work_category();
+    let mut tui = spawn_live_tui(&profile);
+    wait_until_running(&profile);
+    assert!(profile.cli(&["start", "Work"]).status.success());
+    thread::sleep(Duration::from_millis(300));
+    tui.write_all(b"d").unwrap();
+    assert!(tui.wait(PTY_TIMEOUT).unwrap().status.success());
+    thread::sleep(Duration::from_millis(1_200));
+
+    answer_recovery_question(&profile, 0);
+    assert_eq!(completed_seconds(&profile, 0), None);
+    assert!(completed_seconds(&profile, 1).is_some_and(|seconds| seconds >= 2));
+}
+
+#[test]
+fn enter_does_not_credit_the_layer_after_a_lost_terminal() {
+    let profile = TerminalProfile::new("lost-enter");
+    lose_terminal_while_working(&profile);
+    thread::sleep(Duration::from_millis(2_200));
+    answer_recovery_question(&profile, 0);
+    assert!(completed_seconds(&profile, 0).is_some_and(|seconds| seconds >= 2));
+}

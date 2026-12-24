@@ -262,6 +262,17 @@ pub(crate) fn checked_wall_interval(
     })
 }
 
+/// Whether the wall clock moved further than a live session's monotonic clock accounts for.
+pub(crate) fn wall_clock_ran_ahead(
+    started_at_utc: DateTime<Utc>,
+    now_utc: DateTime<Utc>,
+    monotonic_elapsed: Duration,
+) -> bool {
+    (now_utc - started_at_utc)
+        .to_std()
+        .is_ok_and(|wall| wall.saturating_sub(monotonic_elapsed) > MAX_LIVE_CLOCK_SKEW)
+}
+
 pub(crate) fn reconcile_live_interval(
     started_at_utc: DateTime<Utc>,
     observed_end_utc: DateTime<Utc>,
@@ -309,6 +320,18 @@ mod tests {
             fixed_minute: 0,
             utc_offset_seconds: offset_seconds,
         }
+    }
+
+    #[test]
+    fn only_a_forward_jump_beyond_ordinary_skew_counts_as_sleep() {
+        let started = Utc.with_ymd_and_hms(2026, 8, 2, 12, 0, 0).single().unwrap();
+        let after = |seconds: i64| started + ChronoDuration::seconds(seconds);
+        let worked = Duration::from_secs(60);
+        assert!(!wall_clock_ran_ahead(started, after(60), worked));
+        assert!(!wall_clock_ran_ahead(started, after(65), worked));
+        assert!(wall_clock_ran_ahead(started, after(66), worked));
+        assert!(!wall_clock_ran_ahead(started, after(0), worked));
+        assert!(!wall_clock_ran_ahead(started, after(-30), worked));
     }
 
     #[test]

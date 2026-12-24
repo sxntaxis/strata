@@ -461,7 +461,10 @@ impl App {
             }
             self.time_tracker.set_active_description(active.description);
             self.session.active_session_stable_id = Some(active.stable_id);
-            self.begin_active_session_at(active.started_at_utc, false)?;
+            self.begin_active_session_at(
+                active.started_at_utc,
+                active.category_id == DRIFT_CATEGORY_ID,
+            )?;
         } else {
             let _ = self
                 .time_tracker

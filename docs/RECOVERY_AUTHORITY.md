@@ -85,13 +85,15 @@ Recovery uses one persisted cutoff target and bounded arithmetic; it never repla
 
 When startup finds a recoverable checkpoint whose durable simulation time precedes the fixed recovery target, that interval is a **recovery gap** rather than automatically classified work. Strata restores only the durable checkpoint evidence, pauses new simulation classification at the gap boundary, and presents the universal `WARNING` overlay before any missing-time chronology/sediment is published. The instrument shows `●────────?────────▶`: the left value is the durable save time, the center value is the gap duration, and the right value is `now`. The prompt is `Choose how to reconstruct the missing time.`
 
+The same question opens in a running TUI when the computer wakes from sleep with a Layer running. The last durable instant is then the moment before the sleep.
+
 The owner chooses one of:
 
 - `Reconstruct as <Layer>` — classify the gap as the previously active Layer and catch sediment up with that identity;
 - `Reconstruct as Idle` — classify the gap as Idle and catch sediment up as Idle;
 - `Keep sediment unchanged` — account the missing interval as Idle while retaining the durable sediment state without adding catch-up sediment.
 
-If the previously active Layer already is Idle, the duplicate first/second choice collapses to one `Reconstruct as Idle` action. A classification is committed before the recovered in-memory authority is installed; failed persistence leaves the same unresolved warning and original checkpoint state available for another decision/retry. Retry retains the fixed target rather than moving reconstructed history forward with wall time.
+If the previously active Layer already is Idle, the duplicate first/second choice collapses to one `Reconstruct as Idle` action. After a deliberate detach, `Reconstruct as <Layer>` is preselected, because detaching promises that tracking continues. After a crash, a lost terminal, or a sleep, `Keep sediment unchanged` is preselected, because it credits no Layer with time nobody observed. A classification is committed before the recovered in-memory authority is installed; failed persistence leaves the same unresolved warning and original checkpoint state available for another decision/retry. Retry retains the fixed target rather than moving reconstructed history forward with wall time.
 
 The simulation, session, and wall clocks are separate, so a checkpoint's timestamps can be out of order: by a fraction of a millisecond after a Layer switch, or by much more when the wall clock is corrected. Startup puts them in order (session start, simulation time, capture time, target) and lets the owner classify the difference; it does not refuse the profile. Only a session that starts in the future waits until the wall clock reaches it.
 
