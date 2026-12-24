@@ -450,13 +450,11 @@ impl App {
         {
             return Some(found.clone());
         }
-        categories
-            .into_iter()
-            .find(|category| category.name.eq_ignore_ascii_case(trimmed))
+        crate::domain::find_by_layer_name(&categories, trimmed, |category| &category.name).cloned()
     }
 
     fn layer_suggestions(&self, layer: &str) -> Vec<String> {
-        let needle = layer.trim().to_ascii_lowercase();
+        let needle = layer.trim().to_lowercase();
         if needle.is_empty() {
             return Vec::new();
         }
@@ -464,7 +462,7 @@ impl App {
             .categories_ordered()
             .into_iter()
             .map(|category| category.name)
-            .filter(|name| name.to_ascii_lowercase().contains(&needle))
+            .filter(|name| name.to_lowercase().contains(&needle))
             .take(3)
             .collect()
     }
@@ -982,7 +980,7 @@ impl App {
             .iter()
             .position(|category| {
                 !crate::domain::is_deleted_layer_tombstone(category)
-                    && category.name.eq_ignore_ascii_case(requested)
+                    && crate::domain::same_layer_name(&category.name, requested)
             })
             .and_then(|index| {
                 let category = self.archived_categories[index].clone();

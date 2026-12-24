@@ -1163,6 +1163,40 @@ fn save_config(path: &Path, config: &KeymapConfig) -> Result<(), String> {
     crate::storage::atomic_write(path, &serialized)
 }
 
+/// Records this computer's current UTC offset for a new profile, unless one is configured.
+///
+/// The offset is a fixed setting from then on; see docs/TEMPORAL_AUTHORITY.md.
+pub(crate) fn adopt_local_utc_offset(path: &Path) {
+    const KEY: &str = "utc_offset_seconds";
+    let mut config = match fs::read_to_string(path) {
+        // A malformed file is reported when the settings are loaded.
+        Ok(content) => match serde_json::from_str::<serde_json::Value>(&content) {
+            Ok(serde_json::Value::Object(config)) => config,
+            _ => return,
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
+        Err(_) => return,
+    };
+    if config.get(KEY).is_some_and(|value| !value.is_null()) {
+        return;
+    }
+    let offset = chrono::Local::now().offset().local_minus_utc();
+    config.insert(KEY.to_string(), offset.into());
+    let saved = path
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| serde_json::to_string_pretty(&config).map_err(std::io::Error::from))
+        .map_err(|error| error.to_string())
+        .and_then(|content| crate::storage::atomic_write(path, &content));
+    if let Err(error) = saved {
+        eprintln!(
+            "Warning: this computer's time zone could not be saved in {}: {error}. Set {KEY} there; until then days follow UTC{:+}",
+            path.display(),
+            RuntimeSettings::default().day_boundary.utc_offset_seconds / 3_600
+        );
+    }
+}
+
 pub(crate) fn load_keybindings(path: &Path) -> Result<LoadedKeybindings, String> {
     let mut config = load_config_or_default(path)?;
     if config

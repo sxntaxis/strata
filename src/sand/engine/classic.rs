@@ -1051,14 +1051,22 @@ impl ClassicSandboxEngine {
             for _ in 0..new_width {
                 expanded_repose.push(self.sample_base_local_repose());
             }
-            for (x, repose) in old_repose.into_iter().enumerate() {
-                expanded_repose[x + horizontal_offset] = repose;
+            for (column, repose) in expanded_repose
+                .iter_mut()
+                .skip(horizontal_offset)
+                .zip(old_repose)
+            {
+                *column = repose;
             }
             self.local_repose = expanded_repose;
 
             let mut expanded_memory = vec![self.experiment_memory_refreshes(); new_width];
-            for (x, remaining) in old_memory.into_iter().enumerate() {
-                expanded_memory[x + horizontal_offset] = remaining;
+            for (column, remaining) in expanded_memory
+                .iter_mut()
+                .skip(horizontal_offset)
+                .zip(old_memory)
+            {
+                *column = remaining;
             }
             self.repose_memory_remaining = expanded_memory;
 
@@ -2181,6 +2189,15 @@ impl ClassicSandboxEngine {
     }
 
     fn resample_all_local_repose(&mut self) {
+        // A clear can shrink the canvas to the viewport; keep one entry per column.
+        let width = self.surface.grid_width_dots;
+        self.local_repose.resize(width, CLASSIC_REPOSE_LOW);
+        self.repose_memory_remaining.resize(width, 0);
+        #[cfg(test)]
+        {
+            self.repose_anchor_latent_height.resize(width, None);
+            self.repose_deferred_route_pending.resize(width, false);
+        }
         #[cfg(test)]
         {
             self.repose_anchor_latent_height.fill(None);
@@ -3213,6 +3230,32 @@ mod tests {
         assert!(line.contains("below=1"), "{line}");
         assert!(line.contains("outside_fill_span=1"), "{line}");
         assert!(report.contains("category=\"Fixture 5\" id=6"));
+    }
+
+    #[test]
+    fn widening_after_a_shrink_and_a_clear_keeps_one_repose_per_column() {
+        let mut engine = ClassicSandboxEngine::new(160, 40, 7, ClassicRainMode::Uniform);
+        for (width, clear) in [
+            (100, true),
+            (120, false),
+            (90, false),
+            (200, true),
+            (210, false),
+        ] {
+            engine.resize(width, 40);
+            if clear {
+                engine.clear();
+            }
+            assert_eq!(engine.local_repose.len(), engine.surface.grid_width_dots);
+            assert_eq!(
+                engine.repose_memory_remaining.len(),
+                engine.surface.grid_width_dots
+            );
+            engine.spawn(CategoryId::new(1));
+            for _ in 0..8 {
+                engine.update();
+            }
+        }
     }
 
     #[test]

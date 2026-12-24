@@ -20,7 +20,7 @@ pub(crate) use maintenance::{
     BackupOptions, BundleExportOptions, BundleImportOptions, DoctorOptions, RestoreOptions,
     SqliteMaintenanceReport,
 };
-pub(crate) use runtime::resolve_runtime_database;
+pub(crate) use runtime::{profile_database_path, resolve_runtime_database};
 pub(crate) use tui_runtime::{
     ClearAllStateRequest as TuiClearAllStateRequest,
     HistoricalActivePreview as TuiHistoricalActivePreview,

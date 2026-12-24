@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{OnceLock, RwLock},
     time::{Duration, Instant},
 };
@@ -33,6 +33,28 @@ pub fn is_drift_name(name: &str) -> bool {
         name.trim().to_ascii_lowercase().as_str(),
         "idle" | "none" | "drift"
     )
+}
+
+/// Whether two Layer names are the same to a person, in any alphabet.
+pub fn same_layer_name(left: &str, right: &str) -> bool {
+    left.trim().to_lowercase() == right.trim().to_lowercase()
+}
+
+/// Finds a Layer by name. An exact match wins, because profiles written by earlier
+/// versions can hold two names that differ only in the case of a non-ASCII letter.
+pub fn find_by_layer_name<'a, T>(
+    layers: &'a [T],
+    requested: &str,
+    name: impl Fn(&T) -> &str,
+) -> Option<&'a T> {
+    layers
+        .iter()
+        .find(|layer| name(layer) == requested.trim())
+        .or_else(|| {
+            layers
+                .iter()
+                .find(|layer| same_layer_name(name(layer), requested))
+        })
 }
 
 #[derive(Clone, Debug)]
@@ -365,8 +387,6 @@ impl CategoryStore {
 
     pub fn from_loaded(categories: Vec<Category>, next_id: u64) -> Self {
         let mut store = Self::new();
-        let mut seen_names: HashSet<String> = HashSet::new();
-        seen_names.insert(DRIFT_CATEGORY_CONFIG_NAME.to_string());
 
         let mut max_id = 0u64;
 
@@ -381,12 +401,8 @@ impl CategoryStore {
                 continue;
             }
 
-            let normalized = category.name.to_lowercase();
-            if seen_names.contains(&normalized) {
-                continue;
-            }
-
-            seen_names.insert(normalized);
+            // Two names that match are still two Layers with their own time. Hiding one
+            // would leave a running session without its Layer.
             store.order.push(category.id);
             store.by_id.insert(category.id, category);
         }
@@ -455,7 +471,7 @@ impl CategoryStore {
             .order
             .iter()
             .filter_map(|id| self.by_id.get(id))
-            .any(|cat| cat.name.eq_ignore_ascii_case(trimmed))
+            .any(|cat| same_layer_name(&cat.name, trimmed))
         {
             return None;
         }
@@ -490,7 +506,7 @@ impl CategoryStore {
                 .order
                 .iter()
                 .filter_map(|id| self.by_id.get(id))
-                .any(|existing| existing.name.eq_ignore_ascii_case(trimmed))
+                .any(|existing| same_layer_name(&existing.name, trimmed))
         {
             return false;
         }
@@ -534,7 +550,7 @@ impl CategoryStore {
             .iter()
             .filter(|existing| **existing != id)
             .filter_map(|existing| self.by_id.get(existing))
-            .any(|category| category.name.eq_ignore_ascii_case(trimmed))
+            .any(|category| same_layer_name(&category.name, trimmed))
         {
             return Err("A layer with that name already exists");
         }
@@ -1490,7 +1506,14 @@ mod tests {
             ordered.first().map(|category| category.id),
             Some(CategoryId::new(0))
         );
-        assert_eq!(ordered.len(), 2, "none + one deduped category");
+        assert_eq!(
+            ordered
+                .iter()
+                .map(|category| category.name.as_str())
+                .collect::<Vec<_>>(),
+            ["idle", "Work", "work"],
+            "a repeated identity is dropped, a repeated name is not"
+        );
     }
 
     #[test]

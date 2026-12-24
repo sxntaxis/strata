@@ -28,6 +28,11 @@ fn load_startup_configuration(
     }
 
     let path = storage::get_keymap_path();
+    // Only a profile without a ledger may adopt this computer's time zone. Changing it
+    // under an existing one would move days that were already reported.
+    if !sqlite::profile_database_path().exists() {
+        keybindings::adopt_local_utc_offset(&path);
+    }
     keybindings::load_keybindings(&path).map_err(|error| {
         io::Error::new(
             io::ErrorKind::InvalidData,
