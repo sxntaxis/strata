@@ -98,7 +98,7 @@ Use that override only after inspecting the active timestamp and system clock; i
 
 The current policy is a **fixed clock under a fixed UTC offset**, not an IANA timezone. It is deterministic across travel and seasonal clock changes but does not automatically apply daylight-saving transitions. The former `sunrise` option never performed solar calculation and has been removed; an existing `day_start_mode: "sunrise"` setting is rewritten visibly to `fixed` while preserving its configured hour and minute.
 
-A completed session remains one canonical ledger row. Reports project exact overlap slices at reporting-cycle cutoffs using the policy stored with that session, so a cross-boundary interval contributes only its overlapping seconds to each day without losing identity or creating empty exact-boundary fragments. Transitions whose whole-second duration is zero still complete or switch active state transactionally, but they do not create ordinary work rows. The full contract is recorded in [`docs/TEMPORAL_AUTHORITY.md`](docs/TEMPORAL_AUTHORITY.md).
+A completed session remains one canonical ledger row. Reports project exact overlap slices at reporting-cycle cutoffs using the policy stored with that session, so a cross-boundary interval contributes only its overlapping seconds to each day without losing identity or creating empty exact-boundary fragments. Transitions whose whole-second duration is zero still complete or switch active state transactionally, but they do not create ordinary work rows. The full contract is recorded in [`docs/TEMPORAL_AUTHORITY.md`](TEMPORAL_AUTHORITY.md).
 
 ## Reporting and exports
 
@@ -119,7 +119,7 @@ JSON export schema version 4 includes stable event UIDs, authoritative UTC endpo
 
 Week reports follow the configured first day of week. The current week is week-to-date; prior week offsets in the TUI are complete calendar weeks. Month reports use calendar months: the current month is month-to-date and prior offsets are complete prior calendar months.
 
-The detailed contract is recorded in [`docs/REPORT_AUTHORITY.md`](docs/REPORT_AUTHORITY.md).
+The detailed contract is recorded in [`docs/REPORT_AUTHORITY.md`](REPORT_AUTHORITY.md).
 
 ## Persistence authority
 

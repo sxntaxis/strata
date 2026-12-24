@@ -1,6 +1,6 @@
 [package]
 name = "strata-time"
-version = "0.8.0"
+version = "0.9.0-beta.1"
 edition = "2024"
 rust-version = "1.94"
 description = "A terminal time tracker where your hours settle as sand"

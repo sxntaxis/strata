@@ -32,7 +32,7 @@ A fast, local-first time tracker for your terminal. Every second you track becom
 **From crates.io** (needs a recent stable [Rust toolchain](https://rustup.rs)):
 
 ```bash
-cargo install strata-time
+cargo install strata-time --version 0.9.0-beta.1
 ```
 
 **From source:**
