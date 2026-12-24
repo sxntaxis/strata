@@ -32,6 +32,8 @@ A live session begins with both a UTC timestamp and a monotonic anchor. At finis
 4. divergence of five seconds or less is ordinary scheduler/NTP jitter and the monotonic-derived endpoint is committed;
 5. larger forward or backward divergence fails visibly before the transition consumes active state.
 
+A running TUI also makes that comparison before it handles input, commands, or simulation. Wall time that passed without the monotonic clock is time the computer slept, or a forward clock correction. If a Layer is running, Strata opens the recovery-gap question for exactly that interval; Idle simply continues. After either, the session is anchored to the wall clock again, so later transitions are not refused.
+
 Strata does not clamp negative intervals, cast them to unsigned durations, or silently choose wall time over monotonic time.
 
 ## Restart and unattended recovery
@@ -40,6 +42,7 @@ A monotonic anchor cannot be serialized across process death. CLI stop, startup 
 
 - A start later than the observed end is rejected.
 - An unattended interval of seven days or less can be reconstructed normally.
+- Idle has no such limit: weeks without tracking are ordinary and never block the next start.
 - A longer CLI interval requires `strata stop --accept-clock-jump`.
 - The override accepts the recorded wall interval; it does not infer a correction.
 - Reconstructing an `Instant` uses checked subtraction and fails visibly if the platform cannot represent it.
@@ -90,10 +93,11 @@ SQLite schema constraints reject ordinary completed rows with non-positive durat
 
 | Condition | Behavior |
 |---|---|
-| Live wall clock differs from monotonic-derived end by more than five seconds | Block transition; preserve active state; show recovery |
+| Wall clock runs more than five seconds ahead while the TUI is open (sleep) | Ask what that time was if a Layer is running; Idle continues |
+| Live wall clock differs from monotonic-derived end by more than five seconds at a transition | Block transition; preserve active state; show recovery |
 | Live wall/monotonic difference is at most five seconds | Commit monotonic duration and derived UTC endpoint |
 | Persisted start is in the future | Fail without consuming active state |
-| Cross-process wall interval exceeds seven days | Require explicit `--accept-clock-jump` for CLI stop |
+| Cross-process wall interval of a Layer exceeds seven days | Require explicit `--accept-clock-jump` for CLI stop |
 | Configured UTC offset or fixed boundary is invalid | Startup fails before authority resolution |
 | Removed `sunrise` mode is encountered | Rewrite visibly to fixed-clock policy, preserving hour/minute |
 | Session crosses one or more operational boundaries | Preserve one canonical row; reports allocate exact overlap slices |

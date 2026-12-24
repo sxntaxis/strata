@@ -1305,7 +1305,10 @@ impl App {
                 }
                 app.time_tracker.set_active_description(active.description);
                 app.session.active_session_stable_id = Some(active.stable_id);
-                app.begin_active_session_at(active.started_at_utc, false)?;
+                app.begin_active_session_at(
+                    active.started_at_utc,
+                    is_drift_category_id(active.category_id),
+                )?;
             } else {
                 app.begin_active_session_now();
             }
@@ -2335,6 +2338,52 @@ impl App {
             return;
         }
         self.session.active_session_stable_id = Some(resulting_stable_id);
+    }
+
+    /// Looks for wall time that passed without the monotonic clock, as when the computer
+    /// slept, and returns whether the owner now has to say what that time was.
+    ///
+    /// This runs before anything else handles a wake-up. Otherwise the sleep would be
+    /// simulated as the running Layer, and every later transition would be refused
+    /// because the two clocks no longer agree.
+    fn notice_sleep(&mut self) -> bool {
+        if self.recovery_gap.is_some()
+            || self.checkpoint_recovery_active
+            || self.has_persistence_recovery()
+        {
+            return false;
+        }
+        let (Some(started_at_utc), Some(elapsed)) = (
+            self.session.active_session_started_at_utc,
+            self.time_tracker.current_elapsed(),
+        ) else {
+            return false;
+        };
+        let now_utc = Utc::now();
+        if !temporal::wall_clock_ran_ahead(started_at_utc, now_utc, elapsed) {
+            return false;
+        }
+
+        // Idle stays Idle while the computer sleeps, and small corrections that only add
+        // up over a long session leave nothing to ask about.
+        let unobserved = self.simulation_backlog_duration_at(now_utc);
+        if is_drift_category_id(self.time_tracker.active_category_id())
+            || unobserved <= temporal::MAX_LIVE_CLOCK_SKEW
+        {
+            if let Err(error) = self.begin_active_session_at(started_at_utc, true) {
+                self.record_storage_result_for::<()>(
+                    PersistenceOperation::StateReload,
+                    RecoveryAction::ReloadAuthority,
+                    Err(error),
+                );
+            }
+            return false;
+        }
+
+        // The simulation stopped at the last instant before the sleep, so this is the same
+        // question as reopening a detached runtime.
+        self.persist_runtime_checkpoint();
+        !self.has_persistence_recovery() && self.restore_from_detached_checkpoint()
     }
 
     fn settle_simulation_segment_to(&mut self, target_utc: DateTime<Utc>) -> Result<(), String> {
@@ -3662,6 +3711,7 @@ fn run_application_loop(
 
     'runtime: loop {
         loop {
+            app.notice_sleep();
             if let Err(error) =
                 command_server.process_pending(|command| app.execute_command(command))
             {
@@ -3707,6 +3757,10 @@ fn run_application_loop(
             if event::poll(Duration::from_millis(RUNTIME_LOOP_SETTINGS.input_poll_ms))? {
                 terminal_lifecycle::maybe_inject_runtime_io_fault("read")?;
                 if let Event::Key(key) = event::read()? {
+                    if app.notice_sleep() {
+                        // This key was pressed before the question could be seen.
+                        continue;
+                    }
                     if app.handle_key(key) {
                         break;
                     }

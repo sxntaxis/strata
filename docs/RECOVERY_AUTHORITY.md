@@ -85,6 +85,8 @@ Recovery uses one persisted cutoff target and bounded arithmetic; it never repla
 
 When startup finds a recoverable checkpoint whose durable simulation time precedes the fixed recovery target, that interval is a **recovery gap** rather than automatically classified work. Strata restores only the durable checkpoint evidence, pauses new simulation classification at the gap boundary, and presents the universal `WARNING` overlay before any missing-time chronology/sediment is published. The instrument shows `●────────?────────▶`: the left value is the durable save time, the center value is the gap duration, and the right value is `now`. The prompt is `Choose how to reconstruct the missing time.`
 
+The same question opens in a running TUI when the computer wakes from sleep with a Layer running. The last durable instant is then the moment before the sleep.
+
 The owner chooses one of:
 
 - `Reconstruct as <Layer>` — classify the gap as the previously active Layer and catch sediment up with that identity;
