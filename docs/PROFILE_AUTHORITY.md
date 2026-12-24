@@ -60,6 +60,8 @@ The selected profile UUID is written to or projected through:
 
 A mismatched UUID is never rewritten or treated as current evidence. Rooted profiles also reject missing identity where ambiguity would permit cross-profile adoption.
 
+`strata sqlite-restore` into the selected profile is the one explicit exception. The owner names both the backup and the profile, so the restored database and its checkpoint take that profile's UUID.
+
 ## Switching doctrine
 
 Profile switching is process-bound close/open behavior.
