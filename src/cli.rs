@@ -600,6 +600,7 @@ fn write_export(
         ExportFormat::Ics => render_ics(&export)?,
     };
     if let Some(path) = out_path {
+        refuse_database_target(&path)?;
         storage::write_text_file(&path, &rendered)?;
         println!("Exported to {}", path.display());
     } else {
@@ -607,6 +608,29 @@ fn write_export(
         if !rendered.ends_with('\n') {
             println!();
         }
+    }
+    Ok(())
+}
+
+/// An export replaces its target, which must never be a ledger or a backup of one.
+fn refuse_database_target(path: &Path) -> Result<(), String> {
+    let mut header = [0_u8; 16];
+    let is_database = std::fs::File::open(path)
+        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut header))
+        .is_ok()
+        && &header == b"SQLite format 3\0";
+    let target = path.canonicalize().ok();
+    let is_sidecar = target.is_some()
+        && ["-wal", "-shm"].iter().any(|suffix| {
+            let mut sidecar = default_sqlite_database_path().into_os_string();
+            sidecar.push(suffix);
+            Path::new(&sidecar).canonicalize().ok() == target
+        });
+    if is_database || is_sidecar {
+        return Err(format!(
+            "{} is a database; choose another file for the export",
+            path.display()
+        ));
     }
     Ok(())
 }

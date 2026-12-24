@@ -609,6 +609,11 @@ pub(super) fn restore(
             return Err(MaintenanceError::SnapshotMismatch);
         }
         let counts = SnapshotCounts::from_snapshot(&backup_snapshot)?;
+        if is_current_profile_database(&database_path) {
+            super::runtime::rebind_restored_profile(&temporary_path)?;
+            require_healthy_database(&temporary_path)?;
+            sync_file(&temporary_path)?;
+        }
 
         let mut moved_previous = false;
         if database_path.exists() {
@@ -657,6 +662,11 @@ pub(super) fn restore(
         remove_database_artifacts(&temporary_path);
     }
     result
+}
+
+fn is_current_profile_database(database_path: &Path) -> bool {
+    absolute_output_path(&super::runtime::profile_database_path())
+        .is_ok_and(|current| current == database_path)
 }
 
 fn doctor_at(database_path: &Path) -> Result<SqliteMaintenanceReport, MaintenanceError> {

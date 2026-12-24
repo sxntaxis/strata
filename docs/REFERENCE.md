@@ -154,7 +154,7 @@ strata sqlite-import --bundle ./strata-bundle --database ./restored.sqlite3
 
 Import validates manifest fingerprints, file sizes, schemas, identities, references, totals, and repository-snapshot parity. Existing targets are not overwritten. Use `--json` for a machine-readable validation or import report.
 
-The general `strata export --format ...` command remains for JSON and ICS session exports; full-fidelity CSV interchange uses `sqlite-export` and `sqlite-import`.
+The general `strata export --format ...` command remains for JSON and ICS session exports. With `--out`, a file that is already there is first copied to a `backups/` folder beside it; Strata keeps its 10 newest copies and touches nothing else in that folder. A database is never replaced. Full-fidelity CSV interchange uses `sqlite-export` and `sqlite-import`.
 
 ## Database maintenance
 
@@ -175,6 +175,8 @@ Verify and atomically restore a backup:
 ```bash
 strata sqlite-restore --backup ./strata-backup.sqlite3 --replace
 ```
+
+Restoring into the current profile also hands the database to it, so a backup from another computer works. A backup restored to any other `--database` path keeps its original owner.
 
 Maintenance operations use explicit locking and refuse stale temporary artifacts or active SQLite sidecars where publication would be unsafe. Add `--json` for machine-readable reports.
 

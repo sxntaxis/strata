@@ -78,6 +78,28 @@ pub(crate) fn open_cli_repository(path: &Path) -> Result<SqliteRepository, Strin
     Ok(repository)
 }
 
+/// Hands a database that the owner is explicitly restoring to the current profile.
+///
+/// Every other mismatch stays refused. A restore is the one place where the owner names
+/// the evidence and the profile it should belong to, for example on a new computer.
+pub(super) fn rebind_restored_profile(database_path: &Path) -> Result<(), rusqlite::Error> {
+    let mut connection = rusqlite::Connection::open(database_path)?;
+    let transaction = connection.transaction()?;
+    let profile_id = profile::profile_id();
+    transaction.execute(
+        "INSERT INTO database_metadata(key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![PROFILE_ID_KEY, profile_id],
+    )?;
+    transaction.execute(
+        "UPDATE runtime_checkpoint
+         SET payload_json = json_set(payload_json, '$.profile_id', ?1)
+         WHERE json_valid(payload_json)",
+        params![profile_id],
+    )?;
+    transaction.commit()
+}
+
 fn validate_and_bind_profile(repository: &SqliteRepository) -> Result<(), String> {
     let expected_profile = profile::profile_id();
     let existing: Option<String> = repository

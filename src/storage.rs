@@ -101,6 +101,27 @@ fn create_exclusive_sibling(
     ))
 }
 
+/// Whether `name` is exactly what `create_backup` calls a copy of `source_name`. The folder
+/// may be the owner's, so nothing else in it is Strata's to rotate.
+fn is_backup_of(source_name: &str, name: &str) -> bool {
+    let digits = |text: &str, length: Option<usize>| {
+        !text.is_empty()
+            && length.is_none_or(|length| text.len() == length)
+            && text.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    let Some(suffix) = name
+        .strip_prefix(source_name)
+        .and_then(|rest| rest.strip_prefix('.'))
+    else {
+        return false;
+    };
+    let mut parts = suffix.split(['_', '.', '-']);
+    [Some(8), Some(6), Some(9), None, None]
+        .into_iter()
+        .all(|length| parts.next().is_some_and(|part| digits(part, length)))
+        && parts.next().is_none()
+}
+
 pub fn create_backup(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Ok(());
@@ -125,11 +146,10 @@ pub fn create_backup(path: &Path) -> Result<(), String> {
         return Err(error);
     }
 
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     if let Ok(entries) = fs::read_dir(&backup_dir) {
         let mut backups: Vec<_> = entries
             .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().starts_with(&*stem))
+            .filter(|e| is_backup_of(&source_name, &e.file_name().to_string_lossy()))
             .collect();
         backups.sort_by_key(|e| e.metadata().ok().and_then(|m| m.modified().ok()));
 
@@ -168,6 +188,30 @@ pub fn atomic_write(path: &Path, content: &str) -> Result<(), String> {
         return Err(error);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod backup_name_tests {
+    use super::is_backup_of;
+
+    #[test]
+    fn only_strata_copies_of_the_same_file_match() {
+        let copy = "hours.json.20261224_101500.123456789.4242-7";
+        assert!(is_backup_of("hours.json", copy));
+        for (source, name) in [
+            ("hours.json", "hours-2025.csv"),
+            ("hours.json", "hours.json"),
+            ("hours.json", "hours.json.bak"),
+            ("hours.json", "hours.json.20261224"),
+            (
+                "hours.json",
+                "hours.json.20261224_101500.123456789.4242-7.zip",
+            ),
+            ("hours", copy),
+        ] {
+            assert!(!is_backup_of(source, name), "{source} claimed {name}");
+        }
+    }
 }
 
 #[cfg(test)]
