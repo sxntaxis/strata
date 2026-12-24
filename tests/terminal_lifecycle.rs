@@ -842,3 +842,127 @@ fn panic_restores_terminal_once_without_runtime_error_claim() {
     assert!(combined.contains("injected TUI panic"));
     assert!(!combined.contains("emergency checkpoint: committed"));
 }
+
+const UP: &[u8] = b"\x1b[A";
+
+/// Starts `Work` through a running TUI and then loses the terminal, as closing its window does:
+/// dropping the child kills it without a chance to save anything.
+fn lose_terminal_while_working(profile: &TerminalProfile) {
+    profile.seed_work_category();
+    let tui = spawn_live_tui(profile);
+    wait_for_path(&profile.control_socket_path());
+    let start = profile.cli(&["start", "Work"]);
+    assert!(start.status.success(), "{}", combined_output(&start));
+    thread::sleep(Duration::from_millis(1_200));
+    drop(tui);
+}
+
+fn edit_checkpoint(profile: &TerminalProfile, field: &str, value: &str) {
+    let changed = Connection::open(profile.database_path())
+        .unwrap()
+        .execute(
+            &format!(
+                "UPDATE runtime_checkpoint
+                 SET status = 'recovering',
+                     payload_json = json_set(payload_json, '$.{field}', {value})"
+            ),
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+}
+
+/// Reopens the TUI, moves up from the preselected answer, confirms it, and quits.
+fn answer_recovery_question(profile: &TerminalProfile, moves_up: usize) {
+    let mut tui = spawn_live_tui(profile);
+    thread::sleep(Duration::from_millis(1_100));
+    for _ in 0..moves_up {
+        tui.write_all(UP).ok();
+        thread::sleep(Duration::from_millis(80));
+    }
+    tui.write_all(b"\r").ok();
+    thread::sleep(Duration::from_millis(400));
+    quit_tui(&mut tui);
+}
+
+fn completed_seconds(profile: &TerminalProfile, category_id: i64) -> Option<i64> {
+    Connection::open(profile.database_path())
+        .unwrap()
+        .query_row(
+            "SELECT sum(elapsed_seconds) FROM sessions WHERE category_id = ?1",
+            [category_id],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn switching_layers_never_leaves_a_checkpoint_older_than_its_session() {
+    let profile = TerminalProfile::new("switch-checkpoint");
+    profile.seed_work_category();
+    let mut tui = spawn_live_tui(&profile);
+    wait_for_path(&profile.control_socket_path());
+    for command in [["start", "Work"], ["start", "idle"], ["start", "Work"]] {
+        let output = profile.cli(&command);
+        assert!(output.status.success(), "{}", combined_output(&output));
+        let (simulated, started): (String, String) = Connection::open(profile.database_path())
+            .unwrap()
+            .query_row(
+                "SELECT json_extract(payload_json, '$.simulation_time_utc'),
+                        json_extract(payload_json, '$.active_session_started_at_utc')
+                 FROM runtime_checkpoint",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        let parse = |value: &str| chrono::DateTime::parse_from_rfc3339(value).unwrap();
+        assert!(
+            parse(&simulated) >= parse(&started),
+            "simulated until {simulated}, but the session starts at {started}"
+        );
+    }
+    quit_tui(&mut tui);
+}
+
+#[test]
+fn profile_stuck_behind_its_session_start_opens_again() {
+    let profile = TerminalProfile::new("stuck-start");
+    lose_terminal_while_working(&profile);
+    edit_checkpoint(
+        &profile,
+        "simulation_time_utc",
+        "strftime('%Y-%m-%dT%H:%M:%fZ',
+            json_extract(payload_json, '$.active_session_started_at_utc'), '-0.002 seconds')",
+    );
+    answer_recovery_question(&profile, 2);
+}
+
+#[test]
+fn profile_detached_after_the_clock_stepped_back_opens_again() {
+    let profile = TerminalProfile::new("clock-stepped-back");
+    lose_terminal_while_working(&profile);
+    edit_checkpoint(
+        &profile,
+        "simulation_time_utc",
+        "strftime('%Y-%m-%dT%H:%M:%fZ',
+            json_extract(payload_json, '$.detached_at_utc'), '+30 seconds')",
+    );
+    answer_recovery_question(&profile, 2);
+}
+
+#[test]
+fn recovery_gap_after_a_tui_switch_can_be_counted_as_idle() {
+    let profile = TerminalProfile::new("gap-as-idle");
+    lose_terminal_while_working(&profile);
+    thread::sleep(Duration::from_millis(1_100));
+    let mut tui = spawn_live_tui(&profile);
+    thread::sleep(Duration::from_millis(1_100));
+    tui.write_all(UP).unwrap();
+    thread::sleep(Duration::from_millis(80));
+    tui.write_all(b"\r").unwrap();
+    thread::sleep(Duration::from_millis(400));
+    assert!(
+        completed_seconds(&profile, 0).is_some_and(|seconds| seconds >= 1),
+        "the unobserved time should be recorded as Idle"
+    );
+}

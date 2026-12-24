@@ -3213,7 +3213,8 @@ pub(crate) fn commit_recovery_gap_as_idle(
         ));
     }
     let stored_started_at = parse_utc(&started_at_text)?;
-    if stored_started_at != request.active_started_at_utc {
+    // The row keeps milliseconds; the checkpoint keeps the full instant.
+    if timestamp(stored_started_at) != timestamp(request.active_started_at_utc) {
         return Err("recovery gap active start changed concurrently".to_string());
     }
 

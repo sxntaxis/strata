@@ -362,51 +362,38 @@ fn should_use_bounded_catchup(backlog: Duration) -> bool {
     backlog > Duration::from_secs(CATCHUP_SETTINGS.bounded_catchup_after_secs)
 }
 
-fn recovery_target_for_claim(
-    persisted_target_utc: Option<DateTime<Utc>>,
-    claim_time_utc: DateTime<Utc>,
-) -> DateTime<Utc> {
-    persisted_target_utc.unwrap_or(claim_time_utc)
-}
-
-fn initial_tui_stable_id_matches_start(
-    active_stable_id: Option<&str>,
-    started_at_utc: DateTime<Utc>,
-) -> bool {
-    let Some(stable_id) = active_stable_id else {
-        return false;
-    };
-    let Some(rest) = stable_id.strip_prefix("tui-") else {
-        return false;
-    };
-    let Some((timestamp, process_id)) = rest.rsplit_once('-') else {
-        return false;
-    };
-    if process_id.parse::<u32>().is_err() {
-        return false;
-    }
-    DateTime::parse_from_rfc3339(timestamp)
-        .map(|value| value.with_timezone(&Utc) == started_at_utc)
-        .unwrap_or(false)
-}
-
-fn repair_initial_checkpoint_simulation_boundary(
+/// Puts a claimed checkpoint's timestamps in order and returns the recovery target.
+///
+/// The simulation clock, the session clock, and the wall clock are separate, so a
+/// checkpoint can be saved a moment out of order, or much further when the wall
+/// clock is corrected. That never justifies refusing to open the profile: time the
+/// simulation did not observe becomes part of the recovery gap the owner classifies.
+/// The target persisted by an earlier claim is kept unless it lies in the future.
+fn order_checkpoint_timestamps(
     checkpoint: &mut DetachedRuntimeCheckpoint,
-    active_stable_id: Option<&str>,
-) -> bool {
-    let Some(started_at_utc) = checkpoint.active_session_started_at_utc else {
-        return false;
-    };
-    if started_at_utc <= checkpoint.simulation_time_utc
-        || started_at_utc > checkpoint.detached_at_utc
-        || checkpoint.active_category_id != DRIFT_CATEGORY_ID.0
-        || !initial_tui_stable_id_matches_start(active_stable_id, started_at_utc)
-    {
-        return false;
+    claim_time_utc: DateTime<Utc>,
+) -> Result<DateTime<Utc>, String> {
+    let started_at_utc = checkpoint
+        .active_session_started_at_utc
+        .ok_or_else(|| "detached checkpoint has no active-session start timestamp".to_string())?;
+    if started_at_utc > claim_time_utc {
+        return Err(format!(
+            "active session starts in the future ({}); check this computer's clock",
+            started_at_utc.to_rfc3339()
+        ));
     }
-
-    checkpoint.simulation_time_utc = started_at_utc;
-    true
+    let target_utc = checkpoint
+        .recovery_target_utc
+        .unwrap_or(claim_time_utc)
+        .clamp(started_at_utc, claim_time_utc);
+    checkpoint.simulation_time_utc = checkpoint
+        .simulation_time_utc
+        .clamp(started_at_utc, target_utc);
+    checkpoint.detached_at_utc = checkpoint
+        .detached_at_utc
+        .clamp(checkpoint.simulation_time_utc, target_utc);
+    checkpoint.recovery_target_utc = Some(target_utc);
+    Ok(target_utc)
 }
 
 #[allow(dead_code)]
@@ -2157,6 +2144,12 @@ impl App {
             );
             return false;
         }
+        // The outgoing session is settled through the scheduled instant, but the
+        // incoming one starts at the monotonic end of that session, slightly later.
+        self.simulation.simulation_time_utc = self
+            .simulation
+            .simulation_time_utc
+            .max(interval.ended_at_utc);
         self.reload_sqlite_sessions();
         self.refresh_active_runtime_checkpoint();
         !self.has_persistence_recovery()
@@ -3479,30 +3472,13 @@ impl App {
             return false;
         }
 
-        repair_initial_checkpoint_simulation_boundary(
-            &mut checkpoint,
-            self.session.active_session_stable_id.as_deref(),
-        );
-
-        let now_utc = Utc::now();
-        let target_utc = recovery_target_for_claim(checkpoint.recovery_target_utc, now_utc);
-        if target_utc > now_utc {
-            self.record_storage_result::<()>(Err(format!(
-                "detached recovery target {target_utc} is in the future"
-            )));
-            return false;
-        }
-        if checkpoint.simulation_time_utc > checkpoint.detached_at_utc
-            || checkpoint.detached_at_utc > target_utc
-        {
-            self.record_storage_result::<()>(Err(
-                "detached checkpoint timestamps are not monotonic".to_string(),
-            ));
-            return false;
-        }
-
-        checkpoint.schema_version = DetachedRuntimeCheckpoint::VERSION;
-        checkpoint.recovery_target_utc = Some(target_utc);
+        let target_utc = match order_checkpoint_timestamps(&mut checkpoint, Utc::now()) {
+            Ok(target_utc) => target_utc,
+            Err(error) => {
+                self.record_storage_result::<()>(Err(error));
+                return false;
+            }
+        };
 
         let Some(database_path) = self.sqlite_database_path.clone() else {
             self.record_storage_result::<()>(Err("SQLite authority is unavailable".to_string()));
@@ -3547,12 +3523,6 @@ impl App {
             ));
             return false;
         };
-        if started_at_utc > target_utc {
-            self.record_storage_result::<()>(Err(
-                "detached checkpoint active session starts after its recovery target".to_string(),
-            ));
-            return false;
-        }
 
         let valid_category_ids = self
             .time_tracker
@@ -3847,8 +3817,7 @@ mod recovery_statement_tests {
 
     use super::{
         DetachedRuntimeCheckpoint, PostTargetClass, RecoveredIntervalClass,
-        build_recovery_statement, recovery_target_for_claim,
-        repair_initial_checkpoint_simulation_boundary, should_use_bounded_catchup,
+        build_recovery_statement, order_checkpoint_timestamps, should_use_bounded_catchup,
     };
     use crate::sand::SandState;
 
@@ -3926,52 +3895,61 @@ mod recovery_statement_tests {
 
     #[test]
     fn persisted_target_is_reused_after_wall_time_advances() {
-        let persisted = timestamp(5);
+        let mut claimed = checkpoint(2, 3);
         assert_eq!(
-            recovery_target_for_claim(Some(persisted), timestamp(30)),
-            persisted
+            order_checkpoint_timestamps(&mut claimed, timestamp(5)),
+            Ok(timestamp(5))
         );
         assert_eq!(
-            recovery_target_for_claim(None, timestamp(30)),
-            timestamp(30)
+            order_checkpoint_timestamps(&mut claimed, timestamp(30)),
+            Ok(timestamp(5))
         );
+        assert_eq!(claimed.simulation_time_utc, timestamp(2));
+        assert_eq!(claimed.detached_at_utc, timestamp(3));
     }
 
     #[test]
-    fn initial_tui_checkpoint_repairs_bootstrap_start_after_simulation_boundary() {
-        let simulation = timestamp(0);
-        let started = simulation + chrono::Duration::milliseconds(8);
-        let mut checkpoint = checkpoint(0, 1);
-        checkpoint.active_category_id = crate::domain::DRIFT_CATEGORY_ID.0;
-        checkpoint.active_description.clear();
-        checkpoint.active_session_started_at_utc = Some(started);
-        let stable_id = format!(
-            "tui-{}-42",
-            started.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true)
-        );
-
-        assert!(repair_initial_checkpoint_simulation_boundary(
-            &mut checkpoint,
-            Some(&stable_id)
-        ));
-        assert_eq!(checkpoint.simulation_time_utc, started);
-        assert!(build_recovery_statement(&checkpoint, Some(stable_id), timestamp(2)).is_ok());
+    fn out_of_order_checkpoints_become_a_recovery_gap() {
+        // (started, simulated, detached, persisted target), then the expected order at 20 s.
+        for (started, simulated, detached, target, expected) in [
+            (1, 0, 5, None, (1, 5, 20)),       // simulation behind its session
+            (0, 40, 10, None, (20, 20, 20)),   // clock stepped back while running
+            (0, 40, 45, None, (20, 20, 20)),   // clock stepped back while detached
+            (0, 5, 10, Some(59), (5, 10, 20)), // clock stepped back after a claim
+            (0, 5, 10, Some(8), (5, 8, 8)),    // target older than the capture
+        ] {
+            let mut claimed = checkpoint(simulated, detached);
+            claimed.active_session_started_at_utc = Some(timestamp(started));
+            claimed.recovery_target_utc = target.map(timestamp);
+            let target_utc = order_checkpoint_timestamps(&mut claimed, timestamp(20)).unwrap();
+            let actual = (
+                claimed.simulation_time_utc,
+                claimed.detached_at_utc,
+                target_utc,
+            );
+            assert_eq!(
+                actual,
+                (
+                    timestamp(expected.0),
+                    timestamp(expected.1),
+                    timestamp(expected.2)
+                )
+            );
+            assert!(build_recovery_statement(&claimed, None, target_utc).is_ok());
+        }
     }
 
     #[test]
-    fn non_initial_checkpoint_start_after_simulation_still_fails_closed() {
-        let mut checkpoint = checkpoint(0, 1);
-        checkpoint.active_session_started_at_utc = Some(timestamp(1));
-
-        assert!(!repair_initial_checkpoint_simulation_boundary(
-            &mut checkpoint,
-            Some("tui-active:switch")
-        ));
+    fn session_that_starts_in_the_future_waits_for_the_clock() {
+        let mut claimed = checkpoint(40, 41);
+        claimed.active_session_started_at_utc = Some(timestamp(35));
         assert!(
-            build_recovery_statement(&checkpoint, None, timestamp(2))
+            order_checkpoint_timestamps(&mut claimed, timestamp(20))
                 .unwrap_err()
-                .contains("starts after durable simulation time")
+                .contains("check this computer's clock")
         );
+        assert_eq!(claimed.simulation_time_utc, timestamp(40));
+        assert!(order_checkpoint_timestamps(&mut claimed, timestamp(42)).is_ok());
     }
 
     #[test]

@@ -93,6 +93,8 @@ The owner chooses one of:
 
 If the previously active Layer already is Idle, the duplicate first/second choice collapses to one `Reconstruct as Idle` action. A classification is committed before the recovered in-memory authority is installed; failed persistence leaves the same unresolved warning and original checkpoint state available for another decision/retry. Retry retains the fixed target rather than moving reconstructed history forward with wall time.
 
+The simulation, session, and wall clocks are separate, so a checkpoint's timestamps can be out of order: by a fraction of a millisecond after a Layer switch, or by much more when the wall clock is corrected. Startup puts them in order (session start, simulation time, capture time, target) and lets the owner classify the difference; it does not refuse the profile. Only a session that starts in the future waits until the wall clock reaches it.
+
 ## Live persistence degradation
 
 A database write failure while Strata remains alive is not an unobserved gap. Runtime/session time and sediment continue because Strata is still observing that interval; only durability is degraded. Short automatic retries occur before interruption. If they remain unsuccessful, Strata shows one universal `ERROR` for that incident with the last durable-save time and elapsed at-risk duration on `●────────────────?`, plus `Continue`, `Retry now`, `Export recovery`, and `Exit without saving`.
