@@ -70,7 +70,9 @@ impl CommandServer {
                     let _ = stream.set_read_timeout(Some(Duration::from_millis(600)));
                     let _ = stream.set_write_timeout(Some(Duration::from_millis(600)));
                     let response = match read_request(&stream) {
-                        Ok(request) => response_for(request, &mut handler),
+                        // Another terminal only checking whether this runtime is alive.
+                        Ok(None) => continue,
+                        Ok(Some(request)) => response_for(request, &mut handler),
                         Err(error) => Response {
                             id: 0,
                             ok: false,
@@ -209,7 +211,8 @@ where
     }
 }
 
-fn read_json_line<T>(stream: &UnixStream) -> Result<T, String>
+/// Reads one message, or `None` when the peer closed without sending anything.
+fn read_json_line<T>(stream: &UnixStream) -> Result<Option<T>, String>
 where
     T: for<'de> Deserialize<'de>,
 {
@@ -218,21 +221,26 @@ where
     reader
         .read_line(&mut line)
         .map_err(|error| error.to_string())?;
+    if line.is_empty() {
+        return Ok(None);
+    }
     if line.len() > MAX_MESSAGE_BYTES {
         return Err(format!("control message exceeds {MAX_MESSAGE_BYTES} bytes"));
     }
     if !line.ends_with('\n') {
         return Err("control message is not newline-terminated".to_string());
     }
-    serde_json::from_str(line.trim_end()).map_err(|error| error.to_string())
+    serde_json::from_str(line.trim_end())
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
 
-fn read_request(stream: &UnixStream) -> Result<Request, String> {
+fn read_request(stream: &UnixStream) -> Result<Option<Request>, String> {
     read_json_line(stream)
 }
 
 fn read_response(stream: &UnixStream) -> Result<Response, String> {
-    read_json_line(stream)
+    read_json_line(stream)?.ok_or_else(|| "runtime closed without a response".to_string())
 }
 
 fn write_response(stream: &mut UnixStream, response: &Response) -> Result<(), String> {
@@ -273,6 +281,13 @@ mod tests {
         right.write_all(b"\n").unwrap();
         let error = read_request(&left).unwrap_err();
         assert!(error.contains("exceeds"));
+    }
+
+    #[test]
+    fn liveness_probe_is_not_a_request() {
+        let (left, right) = UnixStream::pair().unwrap();
+        drop(right);
+        assert!(read_request(&left).unwrap().is_none());
     }
 
     #[test]
