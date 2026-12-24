@@ -26,6 +26,7 @@ pub(crate) enum CommandIntent {
     AddLayer {
         name: String,
     },
+    CorrectEntry(crate::sqlite::EntryCorrection),
     DataDir,
     ConfigDir,
     Timer {

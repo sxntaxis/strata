@@ -34,6 +34,20 @@ strata report --today
 
 `stop` returns the continuous ledger to **idle** rather than creating unclassified time. Idle is category ID `0`: it remains part of sediment history while being excluded from ordinary active-time totals.
 
+### CLI ledger correction
+
+Record, list, and correct past time without opening the TUI. Times are civil times in the configured UTC offset; `entry list` prints the current one.
+
+```bash
+strata layer list
+strata entry list --from 2026-07-01 --to 2026-07-02   # default: yesterday and today
+strata entry add Work --from 2026-07-02T09:00 --to 2026-07-02T11:00 --desc "Report" --dry-run
+strata entry edit 42 --to 2026-07-02T10:30
+strata entry delete 42
+```
+
+`add` and `edit` refuse to overlap another entry or the running session, and to end in the future. An overlap under one minute is trimmed to the neighbour. A deleted entry's time becomes idle. An edited entry gets a new ID, which the command prints. With a TUI open on the profile, the TUI applies the correction.
+
 ## Architecture
 
 - `src/domain.rs`: business rules for categories, sessions, reporting cycles, and reports.

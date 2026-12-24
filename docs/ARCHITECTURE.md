@@ -19,6 +19,7 @@ Core responsibilities:
 
 - `src/profile.rs` — profile UUID and complete data/state/config ownership.
 - `src/cli.rs` — CLI commands, reports, projections, and maintenance entry points.
+- `src/cli_entry.rs`, `src/sqlite/cli_entries.rs` — CLI ledger listing and correction over the shared historical-correction transaction.
 - `src/command.rs` — small in-TUI direct command language shared with live control intents.
 - `src/ipc.rs` — profile-scoped Unix-socket transport to a running TUI; never persistence authority.
 - `src/domain.rs` — categories, sessions, operational-day/report rules.
@@ -84,7 +85,7 @@ A running TUI owns in-memory simulation/session state that cannot safely be bypa
 
 On Unix, `state/runtime.sock` beneath the selected profile is an ephemeral control transport:
 
-- same-profile CLI `status`, `start`, `stop`, and `layer add` route to the running TUI;
+- same-profile CLI `status`, `start`, `stop`, `layer add`, and `entry add|edit|delete` route to the running TUI;
 - the TUI executes the same current domain/SQLite operations as local input;
 - a second TUI for the same profile is refused;
 - stale/unreachable socket evidence falls back to headless SQLite operation;

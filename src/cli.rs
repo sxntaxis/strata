@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     appearance::nearest_legacy_color_index,
+    cli_entry::EntryCommand,
     command::CommandIntent,
     domain::{
         CategoryId, OperationalDayPolicy, ReportPeriod, ReportWindow, Session, build_period_report,
@@ -51,6 +52,9 @@ pub enum LayerCommand {
         #[arg(help = "Layer name")]
         name: String,
     },
+
+    #[command(about = "List the layers that can receive time, with their known tags")]
+    List,
 }
 
 #[derive(Subcommand, Debug)]
@@ -78,6 +82,9 @@ pub enum Cli {
 
     #[command(subcommand, about = "Manage layers")]
     Layer(LayerCommand),
+
+    #[command(subcommand, about = "List, add, correct, or delete recorded entries")]
+    Entry(EntryCommand),
 
     #[command(about = "Stop the current tracking session")]
     Stop {
@@ -881,6 +888,18 @@ pub fn run_command(cli: Cli) {
         }
         Cli::Layer(LayerCommand::Add { name }) => {
             if let Err(e) = add_layer(name) {
+                eprintln!("Error: {}", e);
+                std::process::exit(1);
+            }
+        }
+        Cli::Layer(LayerCommand::List) => {
+            if let Err(e) = crate::cli_entry::list_layers() {
+                eprintln!("Error: {}", e);
+                std::process::exit(1);
+            }
+        }
+        Cli::Entry(command) => {
+            if let Err(e) = crate::cli_entry::run(command) {
                 eprintln!("Error: {}", e);
                 std::process::exit(1);
             }

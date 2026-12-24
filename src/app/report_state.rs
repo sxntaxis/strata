@@ -1712,7 +1712,7 @@ impl App {
                 description: edit.description,
                 active_preview,
                 confirmed_plan_token,
-                checkpoint_json,
+                checkpoint_json: Some(checkpoint_json),
                 checkpoint_detached_at_utc: checkpoint.detached_at_utc,
                 checkpoint_simulation_time_utc: checkpoint.simulation_time_utc,
             },
@@ -1753,6 +1753,55 @@ impl App {
                 true
             }
         }
+    }
+
+    /// Applies a correction planned by the CLI through the live runtime.
+    pub(super) fn command_correct_entry(
+        &mut self,
+        entry: crate::sqlite::EntryCorrection,
+    ) -> Result<String, String> {
+        if self.has_persistence_recovery() || self.recovery_gap.is_some() || self.is_catching_up() {
+            return Err("Strata is recovering; resolve it in the open window first".to_string());
+        }
+        let category_id = CategoryId::new(entry.category_id);
+        let description = if category_id == DRIFT_CATEGORY_ID {
+            String::new()
+        } else {
+            self.canonicalize_description_for_category(category_id, &entry.description)
+        };
+        self.settle_transition_boundary(Utc::now())?;
+        let active_preview = self.historical_correction_active_preview()?;
+        let database_path = self
+            .sqlite_database_path
+            .clone()
+            .ok_or("Storage failure: SQLite authority is unavailable")?;
+        let checkpoint = self.build_runtime_checkpoint()?;
+        let checkpoint_json =
+            serde_json::to_string(&checkpoint).map_err(|error| error.to_string())?;
+        let result = crate::sqlite::apply_tui_historical_correction(
+            &database_path,
+            crate::sqlite::TuiHistoricalCorrectionRequest {
+                source_session_id: entry.source_session_id,
+                target_category_id: category_id,
+                started_at_utc: entry.started_at_utc,
+                ended_at_utc: entry.ended_at_utc,
+                description: description.clone(),
+                active_preview,
+                confirmed_plan_token: None,
+                checkpoint_json: Some(checkpoint_json),
+                checkpoint_detached_at_utc: checkpoint.detached_at_utc,
+                checkpoint_simulation_time_utc: checkpoint.simulation_time_utc,
+            },
+        )?;
+        let crate::sqlite::TuiHistoricalCorrectionOutcome::Applied(receipt) = result else {
+            return Err("Overlaps another entry; nothing was recorded".to_string());
+        };
+        self.install_historical_correction_receipt(receipt)?;
+        if !description.is_empty() {
+            self.remember_description_tags_for_category(category_id, &description);
+        }
+        self.sync_report_selection_for_interval();
+        Ok("Entry recorded".to_string())
     }
 
     fn sync_report_selection_for_interval(&mut self) {

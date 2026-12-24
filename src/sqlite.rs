@@ -3,6 +3,7 @@ use std::{path::Path, time::Duration};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use thiserror::Error;
 
+mod cli_entries;
 mod cli_runtime;
 #[cfg(test)]
 mod fault_certification;
@@ -12,8 +13,12 @@ mod runtime;
 mod runtime_coordination;
 mod tui_runtime;
 
+pub(crate) use cli_entries::{
+    EntryCorrection, EntryDraft, apply_entry as apply_cli_entry, list_layers as list_cli_layers,
+    plan_entry as plan_cli_entry,
+};
 pub(crate) use cli_runtime::{
-    add_layer as add_cli_layer, read_snapshot as read_cli_snapshot,
+    SqliteCliSession, add_layer as add_cli_layer, read_snapshot as read_cli_snapshot,
     start_session as start_cli_session, stop_session as stop_cli_session,
 };
 pub(crate) use maintenance::{

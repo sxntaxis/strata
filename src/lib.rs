@@ -6,6 +6,7 @@ use std::io;
 mod app;
 mod appearance;
 mod cli;
+mod cli_entry;
 mod command;
 mod constants;
 #[allow(clippy::unnecessary_sort_by)]

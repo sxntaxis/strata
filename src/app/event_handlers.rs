@@ -496,6 +496,7 @@ impl App {
             CommandIntent::Start { layer, tag } => self.command_start(layer, tag),
             CommandIntent::Stop { layer, tag } => self.command_stop(layer, tag),
             CommandIntent::AddLayer { name } => self.command_add_layer(name),
+            CommandIntent::CorrectEntry(entry) => self.command_correct_entry(entry),
             CommandIntent::Balance {
                 selector,
                 layer,
