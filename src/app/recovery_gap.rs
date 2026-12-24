@@ -219,6 +219,7 @@ impl App {
             active_session_started_at_utc: Some(gap.target_utc),
             sand_state: state.clone(),
             recovery_target_utc: None,
+            detached_by_owner: false,
             ..gap.checkpoint.clone()
         };
         let next_checkpoint_json = match serde_json::to_string(&next_checkpoint) {

@@ -297,6 +297,9 @@ struct DetachedRuntimeCheckpoint {
     pending_mutations: Vec<serde_json::Value>,
     #[serde(default)]
     recovery_target_utc: Option<DateTime<Utc>>,
+    /// The owner left on purpose with the detach key, expecting the Layer to keep running.
+    #[serde(default)]
+    detached_by_owner: bool,
 }
 
 impl DetachedRuntimeCheckpoint {
@@ -3405,6 +3408,7 @@ impl App {
             sand_state: self.sand_engine.snapshot_state(),
             pending_mutations: Vec::new(),
             recovery_target_utc: None,
+            detached_by_owner: self.detach_requested,
         })
     }
 
@@ -3628,6 +3632,7 @@ impl App {
         self.simulation.catchup_visual_engine = None;
         self.simulation.catchup_progress_anchor = None;
         self.simulation.catchup_was_active = false;
+        let detached_by_owner = checkpoint.detached_by_owner;
         self.checkpoint_recovery_payload = Some(checkpoint.clone());
         self.recovery_statement = None;
         self.recovery_gap = Some(RecoveryGapState {
@@ -3637,7 +3642,9 @@ impl App {
             active_category_id,
             active_started_at_utc: started_at_utc,
         });
-        self.system_dialog_selected_index = 2;
+        // After a deliberate detach the running Layer is the expected answer. After a crash
+        // or a sleep nobody knows, so the answer that credits no Layer is preselected.
+        self.system_dialog_selected_index = if detached_by_owner { 0 } else { 2 };
         self.render_needed = true;
         true
     }
@@ -3910,6 +3917,7 @@ mod recovery_statement_tests {
             },
             pending_mutations: Vec::new(),
             recovery_target_utc: None,
+            detached_by_owner: false,
         }
     }
 

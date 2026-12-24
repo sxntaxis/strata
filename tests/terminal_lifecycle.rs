@@ -1234,3 +1234,29 @@ fn weeks_of_idle_never_block_the_next_start() {
     assert!(start.status.success(), "{}", combined_output(&start));
     quit_tui(&mut tui);
 }
+
+#[test]
+fn enter_keeps_tracking_the_layer_after_a_deliberate_detach() {
+    let profile = TerminalProfile::new("detach-enter");
+    profile.seed_work_category();
+    let mut tui = spawn_live_tui(&profile);
+    wait_until_running(&profile);
+    assert!(profile.cli(&["start", "Work"]).status.success());
+    thread::sleep(Duration::from_millis(300));
+    tui.write_all(b"d").unwrap();
+    assert!(tui.wait(PTY_TIMEOUT).unwrap().status.success());
+    thread::sleep(Duration::from_millis(1_200));
+
+    answer_recovery_question(&profile, 0);
+    assert_eq!(completed_seconds(&profile, 0), None);
+    assert!(completed_seconds(&profile, 1).is_some_and(|seconds| seconds >= 2));
+}
+
+#[test]
+fn enter_does_not_credit_the_layer_after_a_lost_terminal() {
+    let profile = TerminalProfile::new("lost-enter");
+    lose_terminal_while_working(&profile);
+    thread::sleep(Duration::from_millis(2_200));
+    answer_recovery_question(&profile, 0);
+    assert!(completed_seconds(&profile, 0).is_some_and(|seconds| seconds >= 2));
+}
