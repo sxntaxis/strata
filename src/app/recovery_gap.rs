@@ -210,6 +210,28 @@ impl App {
             return;
         };
         let next_stable_id = sqlite::initial_tui_active_stable_id(gap.target_utc);
+        let next_checkpoint = super::DetachedRuntimeCheckpoint {
+            detached_at_utc: gap.target_utc,
+            simulation_time_utc: gap.target_utc,
+            spawn_accumulator_nanos: u64::try_from(spawn_remainder.as_nanos()).unwrap_or_default(),
+            physics_accumulator_nanos: u64::try_from(physics_remainder.as_nanos())
+                .unwrap_or_default(),
+            active_session_started_at_utc: Some(gap.target_utc),
+            sand_state: state.clone(),
+            recovery_target_utc: None,
+            ..gap.checkpoint.clone()
+        };
+        let next_checkpoint_json = match serde_json::to_string(&next_checkpoint) {
+            Ok(json) => json,
+            Err(error) => {
+                self.record_storage_result_for::<()>(
+                    super::PersistenceOperation::CheckpointRecovery,
+                    RecoveryAction::CommitCheckpointRecovery,
+                    Err(error.to_string()),
+                );
+                return;
+            }
+        };
         let result = sqlite::commit_tui_recovery_gap_as_idle(
             &database_path,
             sqlite::TuiRecoveryGapIdleRequest {
@@ -220,6 +242,7 @@ impl App {
                 target_utc: gap.target_utc,
                 next_active_stable_id: &next_stable_id,
                 state: &state,
+                next_checkpoint_json: &next_checkpoint_json,
             },
         );
         if self

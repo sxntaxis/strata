@@ -457,6 +457,11 @@ pub(crate) fn claim_checkpoint(
         transaction.commit()?;
         return Ok(None);
     };
+    if checkpoint_is_spent(&transaction, &status, active_session_stable_id.as_deref())? {
+        transaction.execute("DELETE FROM runtime_checkpoint WHERE singleton = 1", [])?;
+        transaction.commit()?;
+        return Ok(None);
+    }
     match status.as_str() {
         "pending" => {
             transaction.execute(
@@ -888,7 +893,9 @@ fn retire_checkpoint_for_active_transition(
 
     let replaceable = matches!(status.as_str(), "pending" | "committed")
         && active_session_stable_id.as_deref() == Some(expected_active_stable_id);
-    if !replaceable {
+    if !replaceable
+        && !checkpoint_is_spent(transaction, &status, active_session_stable_id.as_deref())?
+    {
         let actual_identity = active_session_stable_id
             .as_deref()
             .unwrap_or("no active identity");
@@ -900,13 +907,40 @@ fn retire_checkpoint_for_active_transition(
         });
     }
 
-    transaction.execute(
-        "DELETE FROM runtime_checkpoint
-         WHERE singleton = 1 AND status IN ('pending', 'committed')
-           AND active_session_stable_id = ?1",
-        params![expected_active_stable_id],
-    )?;
+    transaction.execute("DELETE FROM runtime_checkpoint WHERE singleton = 1", [])?;
     Ok(())
+}
+
+/// Whether a checkpoint only repeats what the ledger already holds.
+///
+/// Counting a recovery gap as Idle used to replace the active session and leave the
+/// old session's checkpoint behind, committed or, after one more start, quarantined.
+/// Such evidence was already classified by its owner, so it must not block anything.
+/// Any other quarantined checkpoint stays untouched.
+fn checkpoint_is_spent(
+    transaction: &Transaction<'_>,
+    status: &str,
+    checkpoint_stable_id: Option<&str>,
+) -> Result<bool, rusqlite::Error> {
+    let Some(checkpoint_stable_id) = checkpoint_stable_id else {
+        return Ok(false);
+    };
+    match status {
+        "committed" => Ok(query_active(transaction)?
+            .is_some_and(|active| active.stable_id != checkpoint_stable_id)),
+        "quarantined" => transaction.query_row(
+            "SELECT EXISTS (
+                SELECT 1 FROM sessions
+                WHERE source = 'tui-recovery-gap'
+                  AND (stable_id = ?1 OR instr(stable_id, 'recovery-idle:' || ?1 || ':') = 1)
+             ) AND NOT EXISTS (
+                SELECT 1 FROM active_session WHERE stable_id = ?1
+             )",
+            params![checkpoint_stable_id],
+            |row| row.get(0),
+        ),
+        _ => Ok(false),
+    }
 }
 
 fn query_active(connection: &Connection) -> Result<Option<ActiveSessionRecord>, rusqlite::Error> {

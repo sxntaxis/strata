@@ -3649,8 +3649,8 @@ impl App {
 fn run_application_loop(
     app: &mut App,
     terminal: &mut ManagedTerminal,
+    command_server: &crate::ipc::CommandServer,
 ) -> Result<Option<String>, io::Error> {
-    let command_server = crate::ipc::CommandServer::bind().map_err(io::Error::other)?;
     let physics_rate = Duration::from_millis(TIME_SETTINGS.physics_ms);
     let tick_rate = Duration::from_millis(TIME_SETTINGS.tick_ms);
     let render_rate = Duration::from_millis(1000 / TIME_SETTINGS.target_fps);
@@ -3788,11 +3788,14 @@ pub fn run_ui(
     ignore_config: bool,
 ) -> Result<(), io::Error> {
     let (width, height) = crossterm::terminal::size()?;
+    // Owning the control socket is what makes this the profile's only runtime, so it
+    // comes before anything that claims or writes runtime state.
+    let command_server = crate::ipc::CommandServer::bind().map_err(io::Error::other)?;
     let mut app = App::new(width, height, loaded, ignore_config).map_err(io::Error::other)?;
     let mut terminal_session = TerminalSession::enter()?;
     terminal_lifecycle::maybe_inject_runtime_panic();
 
-    match run_application_loop(&mut app, terminal_session.terminal_mut()) {
+    match run_application_loop(&mut app, terminal_session.terminal_mut(), &command_server) {
         Ok(application_error) => {
             let cleanup_result = terminal_session.restore();
             terminal_lifecycle::finish_normal_run(application_error, cleanup_result)

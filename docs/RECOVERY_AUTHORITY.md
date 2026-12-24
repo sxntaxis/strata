@@ -95,6 +95,10 @@ If the previously active Layer already is Idle, the duplicate first/second choic
 
 The simulation, session, and wall clocks are separate, so a checkpoint's timestamps can be out of order: by a fraction of a millisecond after a Layer switch, or by much more when the wall clock is corrected. Startup puts them in order (session start, simulation time, capture time, target) and lets the owner classify the difference; it does not refuse the profile. Only a session that starts in the future waits until the wall clock reaches it.
 
+Counting the gap as Idle ends the previous session and starts a new one with the same Layer at the target. The same transaction replaces the old session's checkpoint with one for the new session, so the runtime is recoverable from its first instant. A checkpoint that an earlier version left behind for an already classified session is discarded; any other quarantined evidence stays.
+
+One runtime owns a profile. Strata takes the profile's control socket before it claims a checkpoint, so a second terminal is refused without touching the first one's recovery state.
+
 ## Live persistence degradation
 
 A database write failure while Strata remains alive is not an unobserved gap. Runtime/session time and sediment continue because Strata is still observing that interval; only durability is degraded. Short automatic retries occur before interruption. If they remain unsuccessful, Strata shows one universal `ERROR` for that incident with the last durable-save time and elapsed at-risk duration on `●────────────────?`, plus `Continue`, `Retry now`, `Export recovery`, and `Exit without saving`.

@@ -3136,6 +3136,8 @@ pub(crate) struct RecoveryGapIdleRequest<'a> {
     pub target_utc: DateTime<Utc>,
     pub next_active_stable_id: &'a str,
     pub state: &'a SandState,
+    /// Checkpoint of the session that continues from the target.
+    pub next_checkpoint_json: &'a str,
 }
 
 pub(crate) fn commit_recovery_gap_as_idle(
@@ -3337,11 +3339,19 @@ pub(crate) fn commit_recovery_gap_as_idle(
             ],
         )
         .map_err(|error| error.to_string())?;
+    // The classified evidence belonged to the session that just ended. The one that
+    // continues needs its own checkpoint from its first instant.
     let changed = transaction
         .execute(
-            "UPDATE runtime_checkpoint SET status = 'committed'
+            "UPDATE runtime_checkpoint
+             SET status = 'pending', detached_at_utc = ?1, simulation_time_utc = ?1,
+                 active_session_stable_id = ?2, payload_json = ?3
              WHERE singleton = 1 AND status = 'recovering'",
-            [],
+            params![
+                timestamp(request.target_utc),
+                request.next_active_stable_id,
+                request.next_checkpoint_json,
+            ],
         )
         .map_err(|error| error.to_string())?;
     if changed != 1 {

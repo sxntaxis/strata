@@ -185,6 +185,19 @@ fn wait_for_path(path: &Path) {
     panic!("timed out waiting for {}", path.display());
 }
 
+/// Waits until the TUI answers commands. Its socket exists earlier, while the terminal still
+/// belongs to the shell and would swallow keys.
+fn wait_until_running(profile: &TerminalProfile) {
+    wait_for_path(&profile.control_socket_path());
+    for _ in 0..60 {
+        if profile.cli(&["status"]).status.success() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    panic!("the TUI never answered");
+}
+
 fn spawn_live_tui(profile: &TerminalProfile) -> PtyChild {
     profile.spawn_tui(None, None)
 }
@@ -355,7 +368,7 @@ fn live_cli_control_is_profile_scoped_and_preserves_continuous_idle() {
     profile.seed_work_category();
 
     let mut tui = spawn_live_tui(&profile);
-    wait_for_path(&profile.control_socket_path());
+    wait_until_running(&profile);
 
     let start = profile.cli(&["start", "Work", "--desc", "focus"]);
     assert!(start.status.success(), "{}", combined_output(&start));
@@ -401,7 +414,7 @@ fn active_tag_preview_requires_enter_and_escape_restores_opening_tag() {
         .unwrap();
 
     let mut tui = spawn_live_tui(&profile);
-    wait_for_path(&profile.control_socket_path());
+    wait_until_running(&profile);
 
     let start = profile.cli(&["start", "Work"]);
     assert!(start.status.success(), "{}", combined_output(&start));
@@ -602,7 +615,7 @@ fn active_tag_preview_requires_enter_and_escape_restores_opening_tag() {
     );
 
     let mut reopened = spawn_live_tui(&profile);
-    wait_for_path(&profile.control_socket_path());
+    wait_until_running(&profile);
     let status = profile.cli(&["status"]);
     assert!(status.status.success(), "{}", combined_output(&status));
     assert!(
@@ -642,7 +655,7 @@ fn ctrl_x_balance_delete_reclassifies_sand_without_changing_geometry_or_mass() {
         .unwrap();
 
     let mut tui = spawn_live_tui(&profile);
-    wait_for_path(&profile.control_socket_path());
+    wait_until_running(&profile);
 
     let start = profile.cli(&["start", "Work", "--desc", "focus"]);
     assert!(start.status.success(), "{}", combined_output(&start));
@@ -772,7 +785,7 @@ fn backspace_clears_only_idle_sediment_and_preserves_sqlite_extent() {
     profile.seed_work_category();
 
     let mut tui = spawn_live_tui(&profile);
-    wait_for_path(&profile.control_socket_path());
+    wait_until_running(&profile);
 
     let start = profile.cli(&["start", "Work", "--desc", "focus"]);
     assert!(start.status.success(), "{}", combined_output(&start));
@@ -797,7 +810,7 @@ fn backspace_clears_only_idle_sediment_and_preserves_sqlite_extent() {
     );
 
     let mut tui = spawn_live_tui(&profile);
-    wait_for_path(&profile.control_socket_path());
+    wait_until_running(&profile);
     tui.write_all(b"\x7f")
         .expect("Backspace should reach the real PTY");
 
@@ -821,7 +834,7 @@ fn backspace_clears_only_idle_sediment_and_preserves_sqlite_extent() {
     quit_tui(&mut tui);
 
     let mut reopened = spawn_live_tui(&profile);
-    wait_for_path(&profile.control_socket_path());
+    wait_until_running(&profile);
     quit_tui(&mut reopened);
 
     let (restart_width, restart_height, restart_payload) = persisted_sand_state(&profile);
@@ -850,7 +863,7 @@ const UP: &[u8] = b"\x1b[A";
 fn lose_terminal_while_working(profile: &TerminalProfile) {
     profile.seed_work_category();
     let tui = spawn_live_tui(profile);
-    wait_for_path(&profile.control_socket_path());
+    wait_until_running(profile);
     let start = profile.cli(&["start", "Work"]);
     assert!(start.status.success(), "{}", combined_output(&start));
     thread::sleep(Duration::from_millis(1_200));
@@ -901,7 +914,7 @@ fn switching_layers_never_leaves_a_checkpoint_older_than_its_session() {
     let profile = TerminalProfile::new("switch-checkpoint");
     profile.seed_work_category();
     let mut tui = spawn_live_tui(&profile);
-    wait_for_path(&profile.control_socket_path());
+    wait_until_running(&profile);
     for command in [["start", "Work"], ["start", "idle"], ["start", "Work"]] {
         let output = profile.cli(&command);
         assert!(output.status.success(), "{}", combined_output(&output));
@@ -965,4 +978,99 @@ fn recovery_gap_after_a_tui_switch_can_be_counted_as_idle() {
         completed_seconds(&profile, 0).is_some_and(|seconds| seconds >= 1),
         "the unobserved time should be recorded as Idle"
     );
+}
+
+fn active_category(profile: &TerminalProfile) -> i64 {
+    Connection::open(profile.database_path())
+        .unwrap()
+        .query_row("SELECT category_id FROM active_session", [], |row| {
+            row.get(0)
+        })
+        .unwrap()
+}
+
+/// Leaves a running TUI whose recovery question was just answered with "Reconstruct as Idle".
+fn tui_after_counting_the_gap_as_idle(profile: &TerminalProfile) -> PtyChild {
+    lose_terminal_while_working(profile);
+    thread::sleep(Duration::from_millis(1_100));
+    let mut tui = spawn_live_tui(profile);
+    thread::sleep(Duration::from_millis(1_100));
+    tui.write_all(UP).unwrap();
+    thread::sleep(Duration::from_millis(80));
+    tui.write_all(b"\r").unwrap();
+    thread::sleep(Duration::from_millis(400));
+    tui
+}
+
+#[test]
+fn layers_can_change_right_after_the_gap_is_counted_as_idle() {
+    let profile = TerminalProfile::new("gap-then-stop");
+    let mut tui = tui_after_counting_the_gap_as_idle(&profile);
+    assert_eq!(active_category(&profile), 1);
+    let stop = profile.cli(&["stop"]);
+    assert!(stop.status.success(), "{}", combined_output(&stop));
+    assert_eq!(active_category(&profile), 0);
+    quit_tui(&mut tui);
+}
+
+#[test]
+fn losing_the_terminal_after_the_gap_is_counted_as_idle_keeps_the_profile_usable() {
+    let profile = TerminalProfile::new("gap-then-lost");
+    drop(tui_after_counting_the_gap_as_idle(&profile));
+    answer_recovery_question(&profile, 2);
+}
+
+#[test]
+fn profiles_blocked_by_an_already_classified_checkpoint_recover() {
+    for status in ["committed", "quarantined"] {
+        let profile = TerminalProfile::new(&format!("spent-{status}"));
+        drop(tui_after_counting_the_gap_as_idle(&profile));
+        // What earlier versions left behind: the evidence of the session before the gap,
+        // whose identity sits between `recovery-idle:` and a 30-character timestamp.
+        let changed = Connection::open(profile.database_path())
+            .unwrap()
+            .execute(
+                "UPDATE runtime_checkpoint SET status = ?1, active_session_stable_id =
+                    (SELECT substr(stable_id, 15, length(stable_id) - 45)
+                     FROM sessions WHERE stable_id LIKE 'recovery-idle:%')",
+                [status],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        let stop = profile.cli(&["stop"]);
+        assert!(stop.status.success(), "{}", combined_output(&stop));
+        quit_tui(&mut {
+            let tui = spawn_live_tui(&profile);
+            thread::sleep(Duration::from_millis(1_100));
+            tui
+        });
+    }
+}
+
+#[test]
+fn second_terminal_leaves_the_running_one_alone() {
+    let profile = TerminalProfile::new("second-terminal");
+    profile.seed_work_category();
+    let mut first = spawn_live_tui(&profile);
+    wait_until_running(&profile);
+    assert!(profile.cli(&["start", "Work"]).status.success());
+
+    let second = spawn_live_tui(&profile).wait(PTY_TIMEOUT).unwrap();
+    assert!(!second.status.success());
+    assert!(pty_output(&second).contains("already active for this profile"));
+    let status: String = Connection::open(profile.database_path())
+        .unwrap()
+        .query_row("SELECT status FROM runtime_checkpoint", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(status, "pending");
+
+    let stop = profile.cli(&["stop"]);
+    assert!(stop.status.success(), "{}", combined_output(&stop));
+    thread::sleep(Duration::from_millis(200));
+    first.write_all(b"q").unwrap();
+    let output = first.wait(PTY_TIMEOUT).expect("first TUI should exit");
+    assert!(output.status.success(), "{}", pty_output(&output));
+    assert!(!pty_output(&output).contains("Remote control failed"));
 }
