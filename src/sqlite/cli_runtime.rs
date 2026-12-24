@@ -6,7 +6,8 @@ use crate::{
     appearance::decode_color_anchor,
     domain::{
         Category, CategoryId, DRIFT_CATEGORY_CONFIG_NAME, OperationalDayPolicy, Session,
-        civil_time_for_utc, day_boundary_config, is_drift_name, operational_day_key_for_utc,
+        civil_time_for_utc, day_boundary_config, find_by_layer_name, is_drift_name,
+        operational_day_key_for_utc,
     },
     runtime_identity::transition_identity,
     temporal,
@@ -106,10 +107,7 @@ pub(crate) fn add_layer(
     let categories = repository
         .list_categories(true)
         .map_err(|error| error.to_string())?;
-    if let Some(existing) = categories
-        .iter()
-        .find(|category| category.name.eq_ignore_ascii_case(requested))
-    {
+    if let Some(existing) = find_by_layer_name(&categories, requested, |category| &category.name) {
         if existing.archived_at_utc.is_none() {
             return Err(format!("Layer '{}' already exists", existing.name));
         }
@@ -131,7 +129,7 @@ pub(crate) fn add_layer(
             name: requested,
             description: "",
             color_index,
-            balance_effect: 0,
+            balance_effect: 1,
         })
         .map_err(|error| error.to_string())?;
     repository
@@ -165,8 +163,10 @@ pub(crate) fn start_session(
     let category = if is_drift_name(requested) || requested == "0" {
         categories.iter().find(|category| category.id == 0)
     } else {
-        categories.iter().find(|category| {
-            category.name.eq_ignore_ascii_case(requested) || category.id.to_string() == requested
+        find_by_layer_name(&categories, requested, |category| &category.name).or_else(|| {
+            categories
+                .iter()
+                .find(|category| category.id.to_string() == requested)
         })
     }
     .ok_or_else(|| {

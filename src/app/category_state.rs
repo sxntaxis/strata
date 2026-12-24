@@ -513,7 +513,7 @@ impl App {
             .iter()
             .position(|category| {
                 !crate::domain::is_deleted_layer_tombstone(category)
-                    && category.name.eq_ignore_ascii_case(requested_name)
+                    && crate::domain::same_layer_name(&category.name, requested_name)
             })
             .and_then(|index| {
                 let category = self.archived_categories[index].clone();

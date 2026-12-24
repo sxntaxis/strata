@@ -54,6 +54,8 @@ The supported civil policy is a fixed boundary clock under a fixed UTC offset. E
 - the fixed UTC offset used for civil interpretation;
 - the boundary minute within that civil day.
 
+A new profile starts with the UTC offset its computer has at that moment, saved as `utc_offset_seconds` in `keymap.json`. A profile that already has a ledger keeps the offset it has been using, which is UTC-6 where none was ever configured, because adopting another one would move days that were already reported.
+
 This policy is deterministic under travel and later configuration changes. It deliberately does not implement IANA timezone rules, daylight-saving transitions, or solar calculation.
 
 The former `sunrise` mode was only a label over the same fixed hour and minute. TEMPORAL-002 removes it from the domain and UI. When startup encounters `day_start_mode: "sunrise"`, Strata atomically rewrites it to `fixed`, preserves the configured hour and minute, and emits an explicit warning that solar sunrise calculation was never implemented.

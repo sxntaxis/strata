@@ -241,6 +241,7 @@ Category color choice is stored as a theme-independent RGB anchor. Switching the
 - A ledger Tag may contain multiple independent attribution tags separated by `;`, for example `Renzo; Anibal`. Completion stays blank until the current Tag segment has at least one typed character; `←` / `→` then cycles known tags matching that prefix. `Tab` / `Shift+Tab` only move between editor fields. In Date fields, `←` / `→` adjusts one day and Shift accelerates to one civil month; in Time fields the same pair adjusts one minute / one hour. Compact minute-precision time input such as `650` or `6:50` is accepted without requiring seconds.
 - In Layer Detail, `f` toggles a single-tag row immediately. On a multi-tag row, `f` opens an in-row tag selector, `←` / `→` chooses a tag, `Enter` or `f` applies it, and `Esc` cancels. Matching rows remain normal, nonmatching rows remain visible but dim, and the filtered meter keeps the full selected-period recorded-time denominator.
 - Layer Tag typing previews immediately on the active layer; `Enter` accepts that Tag and `Esc` restores the Tag present when Layer was opened. Before Tag editing starts, `+` / `=` and `-` / `_` set positive/negative Layer polarity; after typing starts those symbols are ordinary Tag text, so they may appear inside but not at the manually typed start of a Tag. `Ctrl+e` renames the selected non-Idle Layer and `Ctrl+x` archives it. In Main, `Backspace` clears Idle sand and `Delete` clears all sand.
+- Layer names are unique without regard to case, in any alphabet: `Diseño` and `DISEÑO` are one Layer.
 - Balance hides exact-zero Layer rows for the selected period. `Ctrl+x` on a Balance-summary Layer asks for permanent Layer/history deletion (`Enter` confirm, `Esc` cancel); confirmed deletion reclassifies that Layer's current and historical sediment to Idle without moving grains. In Layer Detail, `Ctrl+x` deletes only the selected persisted entry. Empty Tags display as `—`.
 - Optional config file: `~/.config/strata/keymap.json`.
 - In Balance, `←` moves to older intervals and `→` moves toward current.
@@ -253,6 +254,7 @@ Example:
   "day_start_mode": "fixed",
   "day_start_hour": 6,
   "day_start_minute": 0,
+  "utc_offset_seconds": -21600,
   "first_day_of_week": "monday",
   "unbind_actions": ["open_layer_popup"],
   "keymap": {
@@ -270,6 +272,7 @@ Notes:
 - `unbind_actions` disables specific actions by name.
 - Setting `keymap_inherit: false` starts from an empty keymap.
 - `day_start_mode` accepts only `fixed`. Existing `sunrise` values are migrated visibly to `fixed`; Strata never implemented solar sunrise calculation.
+- `utc_offset_seconds` is the fixed offset for clock times and reporting days: hours east of UTC times 3600, so UTC-6 is `-21600` and UTC+5:30 is `19800`. A new profile starts with its computer's offset. It does not follow daylight saving or travel, so change it here when you want another one. Existing sessions keep the policy they were recorded with. Profiles from before 0.9 without this key use UTC-6.
 - `first_day_of_week` accepts `monday` through `sunday`.
 - `toggle_command_palette` is the action name for rebinding palette open/close.
 - `toggle_settings`, `settings_top`, and `settings_bottom` are the canonical Settings action names; older Atlas names remain accepted only as config aliases.
