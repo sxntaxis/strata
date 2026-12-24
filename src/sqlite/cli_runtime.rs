@@ -192,7 +192,12 @@ pub(crate) fn start_session(
                     .map_err(|error| error.to_string())?;
             }
         } else {
-            let interval = checked_active_interval(&active.started_at_utc, now, false)?;
+            let interval = checked_active_interval(
+                &active.started_at_utc,
+                now,
+                // Weeks of idle are ordinary; only unattended work needs review.
+                active.category_id == 0,
+            )?;
             let next_stable_id = stable_id("cli", now);
             let operation_id = transition_identity(
                 "switch",
@@ -443,7 +448,7 @@ pub(crate) fn read_snapshot(database_path: &Path) -> Result<SqliteCliSnapshot, S
     })
 }
 
-fn canonicalize_and_remember_tag(
+pub(super) fn canonicalize_and_remember_tag(
     repository: &mut super::SqliteRepository,
     category_id: i64,
     tag: &str,
@@ -482,7 +487,7 @@ fn checked_active_interval(
     temporal::checked_wall_interval(started_at, now, accept_clock_jump)
 }
 
-fn stable_id(prefix: &str, at: DateTime<Utc>) -> String {
+pub(super) fn stable_id(prefix: &str, at: DateTime<Utc>) -> String {
     format!(
         "{prefix}-{}-{}",
         at.to_rfc3339_opts(SecondsFormat::Nanos, true),

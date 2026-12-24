@@ -14,6 +14,7 @@ use crate::{
         Category, CategoryId, DRIFT_CATEGORY_CONFIG_NAME, DRIFT_CATEGORY_ID, OperationalDayPolicy,
         Session, day_boundary_config, deleted_layer_tombstone_name, runtime_settings,
     },
+    runtime_identity::transition_identity,
     sand::{
         DailySedimentSlice, SandState, SedimentSnapshot, daily_contribution_from_slices,
         recolor_state_category_mass, stable_source_revision,
@@ -79,7 +80,9 @@ pub(crate) struct HistoricalCorrectionRequest {
     pub description: String,
     pub active_preview: HistoricalActivePreview,
     pub confirmed_plan_token: Option<String>,
-    pub checkpoint_json: String,
+    /// `None` when no TUI owns the runtime: there is no live sediment to recolor,
+    /// and a stale detached checkpoint is retired as in any headless transition.
+    pub checkpoint_json: Option<String>,
     pub checkpoint_detached_at_utc: DateTime<Utc>,
     pub checkpoint_simulation_time_utc: DateTime<Utc>,
 }
@@ -953,11 +956,20 @@ fn correction_stable_id(
     started_at_utc: DateTime<Utc>,
     category_id: CategoryId,
 ) -> String {
-    format!(
-        "history:{source_stable_id}:{role}:{}:{}",
-        started_at_utc.to_rfc3339_opts(SecondsFormat::Nanos, true),
-        category_id.0,
+    // Hashed so repeated corrections of one lineage stay bounded, and stamped so
+    // re-adding at a start that an edited entry once used cannot collide.
+    let operation = transition_identity(
+        role,
+        source_stable_id,
+        Utc::now(),
+        &format!(
+            "{}:{}",
+            started_at_utc.to_rfc3339_opts(SecondsFormat::Nanos, true),
+            category_id.0
+        ),
     )
+    .operation_id;
+    format!("history:{operation}")
 }
 
 fn fragment_operational_day(
@@ -1593,7 +1605,13 @@ fn update_historical_checkpoint(
         }
     }
 
-    let mut checkpoint: serde_json::Value = serde_json::from_str(&request.checkpoint_json)
+    let Some(checkpoint_json) = request.checkpoint_json.as_deref() else {
+        transaction
+            .execute("DELETE FROM runtime_checkpoint WHERE singleton = 1", [])
+            .map_err(|error| error.to_string())?;
+        return Ok(());
+    };
+    let mut checkpoint: serde_json::Value = serde_json::from_str(checkpoint_json)
         .map_err(|error| format!("historical checkpoint is invalid JSON: {error}"))?;
     checkpoint["active_category_id"] = serde_json::json!(active_category_id.0);
     checkpoint["active_description"] = serde_json::json!(active_description);
@@ -1630,7 +1648,10 @@ fn update_historical_checkpoint(
 fn historical_checkpoint_sand_state(
     request: &HistoricalCorrectionRequest,
 ) -> Result<Option<SandState>, String> {
-    let checkpoint: serde_json::Value = serde_json::from_str(&request.checkpoint_json)
+    let Some(checkpoint_json) = request.checkpoint_json.as_deref() else {
+        return Ok(None);
+    };
+    let checkpoint: serde_json::Value = serde_json::from_str(checkpoint_json)
         .map_err(|error| format!("historical checkpoint is invalid JSON: {error}"))?;
     let Some(value) = checkpoint.get("sand_state") else {
         return Ok(None);
@@ -5079,7 +5100,7 @@ mod clear_all_additional_transaction_tests {
             started_at_utc: parse_utc(started_at_utc).unwrap(),
             ended_at_utc: parse_utc(ended_at_utc).unwrap(),
             description: String::new(),
-            checkpoint_json: historical_checkpoint_json(&active_preview, ""),
+            checkpoint_json: Some(historical_checkpoint_json(&active_preview, "")),
             checkpoint_detached_at_utc: active_preview.ended_at_utc,
             checkpoint_simulation_time_utc: active_preview.ended_at_utc,
             active_preview,
@@ -5397,7 +5418,7 @@ mod clear_all_additional_transaction_tests {
             None,
         );
         request.source_session_id = Some(session_id);
-        request.checkpoint_json = historical_checkpoint_json_with_sand(&active, "", &before);
+        request.checkpoint_json = Some(historical_checkpoint_json_with_sand(&active, "", &before));
         let receipt = match apply_historical_correction(&path, request).unwrap() {
             HistoricalCorrectionOutcome::Applied(receipt) => receipt,
             HistoricalCorrectionOutcome::NeedsConfirmation { .. } => {
@@ -5881,7 +5902,7 @@ mod clear_all_additional_transaction_tests {
             active.clone(),
             None,
         );
-        request.checkpoint_json = checkpoint_json.clone();
+        request.checkpoint_json = Some(checkpoint_json.clone());
         let first = apply_historical_correction(&path, request).unwrap();
         let plan_token = match first {
             HistoricalCorrectionOutcome::NeedsConfirmation {
@@ -5908,7 +5929,7 @@ mod clear_all_additional_transaction_tests {
             active,
             Some(plan_token),
         );
-        confirmed.checkpoint_json = checkpoint_json;
+        confirmed.checkpoint_json = Some(checkpoint_json);
         let receipt = match apply_historical_correction(&path, confirmed).unwrap() {
             HistoricalCorrectionOutcome::Applied(receipt) => receipt,
             HistoricalCorrectionOutcome::NeedsConfirmation { .. } => {
@@ -6019,12 +6040,14 @@ mod clear_all_additional_transaction_tests {
             None,
         );
         request.description = "feature".to_string();
-        request.checkpoint_json = serde_json::json!({
-            "active_category_id": 1,
-            "active_description": "feature",
-            "active_session_started_at_utc": "2026-08-02T11:00:00Z",
-        })
-        .to_string();
+        request.checkpoint_json = Some(
+            serde_json::json!({
+                "active_category_id": 1,
+                "active_description": "feature",
+                "active_session_started_at_utc": "2026-08-02T11:00:00Z",
+            })
+            .to_string(),
+        );
 
         let receipt = match apply_historical_correction(&path, request).unwrap() {
             HistoricalCorrectionOutcome::Applied(receipt) => receipt,
@@ -6124,12 +6147,14 @@ mod clear_all_additional_transaction_tests {
             active,
             None,
         );
-        request.checkpoint_json = serde_json::json!({
-            "active_category_id": 1,
-            "active_description": "live-tag",
-            "active_session_started_at_utc": "2026-08-02T11:00:00Z",
-        })
-        .to_string();
+        request.checkpoint_json = Some(
+            serde_json::json!({
+                "active_category_id": 1,
+                "active_description": "live-tag",
+                "active_session_started_at_utc": "2026-08-02T11:00:00Z",
+            })
+            .to_string(),
+        );
 
         let receipt = match apply_historical_correction(&path, request).unwrap() {
             HistoricalCorrectionOutcome::Applied(receipt) => receipt,
@@ -6184,12 +6209,14 @@ mod clear_all_additional_transaction_tests {
             None,
         );
         request.description = "feature".to_string();
-        request.checkpoint_json = serde_json::json!({
-            "active_category_id": 1,
-            "active_description": "feature",
-            "active_session_started_at_utc": "2026-08-02T11:00:00Z",
-        })
-        .to_string();
+        request.checkpoint_json = Some(
+            serde_json::json!({
+                "active_category_id": 1,
+                "active_description": "feature",
+                "active_session_started_at_utc": "2026-08-02T11:00:00Z",
+            })
+            .to_string(),
+        );
 
         let receipt = match apply_historical_correction(&path, request).unwrap() {
             HistoricalCorrectionOutcome::Applied(receipt) => receipt,
@@ -6484,7 +6511,7 @@ mod clear_all_additional_transaction_tests {
             active.clone(),
             None,
         );
-        first.checkpoint_json = historical_checkpoint_json_with_sand(&active, "", &before);
+        first.checkpoint_json = Some(historical_checkpoint_json_with_sand(&active, "", &before));
         let plan_token = match apply_historical_correction(&path, first).unwrap() {
             HistoricalCorrectionOutcome::NeedsConfirmation { plan_token, .. } => plan_token,
             HistoricalCorrectionOutcome::Applied(_) => {
@@ -6500,7 +6527,8 @@ mod clear_all_additional_transaction_tests {
             active.clone(),
             Some(plan_token),
         );
-        confirmed.checkpoint_json = historical_checkpoint_json_with_sand(&active, "", &before);
+        confirmed.checkpoint_json =
+            Some(historical_checkpoint_json_with_sand(&active, "", &before));
         let receipt = match apply_historical_correction(&path, confirmed).unwrap() {
             HistoricalCorrectionOutcome::Applied(receipt) => receipt,
             HistoricalCorrectionOutcome::NeedsConfirmation { .. } => {
@@ -6608,7 +6636,7 @@ mod clear_all_additional_transaction_tests {
             active.clone(),
             None,
         );
-        first.checkpoint_json = historical_checkpoint_json_with_sand(&active, "", &before);
+        first.checkpoint_json = Some(historical_checkpoint_json_with_sand(&active, "", &before));
         let plan_token = match apply_historical_correction(&path, first).unwrap() {
             HistoricalCorrectionOutcome::NeedsConfirmation { plan_token, .. } => plan_token,
             HistoricalCorrectionOutcome::Applied(_) => {
@@ -6622,7 +6650,8 @@ mod clear_all_additional_transaction_tests {
             active.clone(),
             Some(plan_token),
         );
-        confirmed.checkpoint_json = historical_checkpoint_json_with_sand(&active, "", &before);
+        confirmed.checkpoint_json =
+            Some(historical_checkpoint_json_with_sand(&active, "", &before));
         let receipt = match apply_historical_correction(&path, confirmed).unwrap() {
             HistoricalCorrectionOutcome::Applied(receipt) => receipt,
             HistoricalCorrectionOutcome::NeedsConfirmation { .. } => {
@@ -6681,7 +6710,7 @@ mod clear_all_additional_transaction_tests {
             active.clone(),
             None,
         );
-        request.checkpoint_json = historical_checkpoint_json_with_sand(&active, "", &before);
+        request.checkpoint_json = Some(historical_checkpoint_json_with_sand(&active, "", &before));
         let receipt = match apply_historical_correction(&path, request).unwrap() {
             HistoricalCorrectionOutcome::Applied(receipt) => receipt,
             HistoricalCorrectionOutcome::NeedsConfirmation { .. } => {
@@ -6876,13 +6905,15 @@ mod clear_all_additional_transaction_tests {
                 None,
             );
             request.description = "feature".to_string();
-            request.checkpoint_json = serde_json::json!({
-                "active_category_id": 1,
-                "active_description": "feature",
-                "active_session_started_at_utc": "2026-08-02T11:00:00Z",
-                "sand_state": before_sand,
-            })
-            .to_string();
+            request.checkpoint_json = Some(
+                serde_json::json!({
+                    "active_category_id": 1,
+                    "active_description": "feature",
+                    "active_session_started_at_utc": "2026-08-02T11:00:00Z",
+                    "sand_state": before_sand,
+                })
+                .to_string(),
+            );
 
             let result =
                 runtime_coordination::with_test_fault("history-assignment", point, "io", || {
