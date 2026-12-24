@@ -1074,3 +1074,42 @@ fn second_terminal_leaves_the_running_one_alone() {
     assert!(output.status.success(), "{}", pty_output(&output));
     assert!(!pty_output(&output).contains("Remote control failed"));
 }
+
+#[test]
+fn commands_are_refused_while_the_recovery_question_is_open() {
+    let profile = TerminalProfile::new("command-during-gap");
+    lose_terminal_while_working(&profile);
+    let tui = spawn_live_tui(&profile);
+    wait_until_running(&profile);
+    thread::sleep(Duration::from_millis(600));
+    for command in [&["stop"][..], &["start", "idle"], &["layer", "add", "Rest"]] {
+        let output = profile.cli(command);
+        assert!(!output.status.success(), "{command:?} claimed success");
+        assert!(
+            combined_output(&output).contains("recovery question"),
+            "{}",
+            combined_output(&output)
+        );
+    }
+    assert_eq!(active_category(&profile), 1);
+    assert!(profile.cli(&["status"]).status.success());
+    drop(tui);
+}
+
+#[test]
+fn a_change_that_was_not_saved_is_reported_as_a_failure() {
+    let profile = TerminalProfile::new("unsaved-change");
+    profile.seed_work_category();
+    let tui = spawn_live_tui(&profile);
+    wait_until_running(&profile);
+    assert!(profile.cli(&["start", "Work"]).status.success());
+    Connection::open(profile.database_path())
+        .unwrap()
+        .execute("UPDATE runtime_checkpoint SET status = 'quarantined'", [])
+        .unwrap();
+    let stop = profile.cli(&["stop"]);
+    assert_eq!(active_category(&profile), 1);
+    assert!(!stop.status.success(), "{}", combined_output(&stop));
+    assert!(combined_output(&stop).contains("Storage failure"));
+    drop(tui);
+}

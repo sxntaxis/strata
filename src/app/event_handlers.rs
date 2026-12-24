@@ -491,6 +491,20 @@ impl App {
     }
 
     pub(super) fn execute_command(&mut self, command: CommandIntent) -> Result<String, String> {
+        if self.recovery_gap.is_some()
+            && matches!(
+                command,
+                CommandIntent::Start { .. }
+                    | CommandIntent::Stop { .. }
+                    | CommandIntent::AddLayer { .. }
+                    | CommandIntent::DeleteLastSession { .. }
+            )
+        {
+            return Err(
+                "Nothing changed: answer the recovery question in the open Strata window first"
+                    .to_string(),
+            );
+        }
         match command {
             CommandIntent::Status => self.command_status(),
             CommandIntent::Start { layer, tag } => self.command_start(layer, tag),
@@ -954,10 +968,7 @@ impl App {
                 self.refresh_active_runtime_checkpoint();
             }
         } else {
-            self.apply_runtime_mutation(RuntimeMutation::SwitchLayer {
-                category_id: category.id,
-                description,
-            });
+            self.switch_layer_or_fail(category.id, description)?;
         }
         let display_name = self.display_layer_name(&category.name);
         Ok(match canonical_tag {
@@ -1012,6 +1023,7 @@ impl App {
             return Err(format!("Cannot create layer '{requested}'"));
         }
         self.persist_categories();
+        self.require_saved()?;
         Ok(message)
     }
 
@@ -1059,11 +1071,33 @@ impl App {
             .category_by_id(active_id)
             .map(|category| self.display_layer_name(&category.name))
             .unwrap_or_else(|| "Idle".to_string());
-        self.apply_runtime_mutation(RuntimeMutation::SwitchLayer {
-            category_id: DRIFT_CATEGORY_ID,
-            description: String::new(),
-        });
+        self.switch_layer_or_fail(DRIFT_CATEGORY_ID, String::new())?;
         Ok(format!("Stopped layer '{active_name}'"))
+    }
+
+    /// Switches Layers for a command, which must not claim a change that did not last.
+    fn switch_layer_or_fail(
+        &mut self,
+        category_id: CategoryId,
+        description: String,
+    ) -> Result<(), String> {
+        self.apply_runtime_mutation(RuntimeMutation::SwitchLayer {
+            category_id,
+            description,
+        });
+        self.require_saved()?;
+        if self.time_tracker.active_category_id() == category_id {
+            Ok(())
+        } else {
+            Err("Runtime failure: the layer did not change".to_string())
+        }
+    }
+
+    fn require_saved(&self) -> Result<(), String> {
+        match self.persistence_recovery.as_ref() {
+            Some(recovery) => Err(format!("Storage failure: {}", recovery.failure.summary())),
+            None => Ok(()),
+        }
     }
 
     fn command_balance(
