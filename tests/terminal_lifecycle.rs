@@ -388,6 +388,64 @@ fn live_cli_control_is_profile_scoped_and_preserves_continuous_idle() {
     quit_tui(&mut tui);
 }
 
+fn wait_for_live_runtime(profile: &TerminalProfile) {
+    for _ in 0..200 {
+        if std::os::unix::net::UnixStream::connect(profile.control_socket_path()).is_ok() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    panic!("timed out waiting for a live control socket");
+}
+
+#[test]
+fn killed_tui_leaves_the_active_session_for_the_cli_to_finish() {
+    let profile = TerminalProfile::new("killed");
+    profile.seed_work_category();
+    let tui = spawn_live_tui(&profile);
+    wait_for_live_runtime(&profile);
+    let start = profile.cli(&["start", "Work", "--desc", "focus"]);
+    assert!(start.status.success(), "{}", combined_output(&start));
+
+    // Dropping an unfinished PTY child sends SIGKILL and reaps it.
+    drop(tui);
+    assert!(
+        profile.control_socket_path().exists(),
+        "a killed runtime cannot remove its control socket"
+    );
+
+    let status = profile.cli(&["status"]);
+    assert!(status.status.success(), "{}", combined_output(&status));
+    assert!(
+        combined_output(&status).starts_with("Status: active layer 'Work' tag 'focus' since "),
+        "{}",
+        combined_output(&status)
+    );
+    let started = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
+    Connection::open(profile.database_path())
+        .unwrap()
+        .execute("UPDATE active_session SET started_at_utc = ?1", [started])
+        .unwrap();
+    let stop = profile.cli(&["stop"]);
+    assert!(stop.status.success(), "{}", combined_output(&stop));
+
+    let (description, elapsed): (String, i64) = Connection::open(profile.database_path())
+        .unwrap()
+        .query_row(
+            "SELECT description, elapsed_seconds FROM sessions WHERE category_id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("the interrupted session should be recorded once");
+    assert_eq!(description, "focus");
+    assert!((3_600..4_200).contains(&elapsed), "elapsed {elapsed}");
+    let doctor = profile.cli(&["sqlite-doctor"]);
+    assert!(doctor.status.success(), "{}", combined_output(&doctor));
+
+    let _reopened = spawn_live_tui(&profile);
+    wait_for_live_runtime(&profile);
+}
+
 #[test]
 fn active_tag_preview_requires_enter_and_escape_restores_opening_tag() {
     let profile = TerminalProfile::new("active-subtitle-live-edit");
